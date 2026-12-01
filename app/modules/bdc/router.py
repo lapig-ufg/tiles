@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .admission import admission
+from .collection_policy import supports_criterion
 from .http import BdcRoute
 from .selection_jobs import OriginBusy
 from .service import BdcService
@@ -117,14 +118,16 @@ def create_router(service=None):
 
     @app.get("/best-images")
     def best_images(
-        collection: Literal["landsat-2", "S2_L2A-1"],
-        start: str,
-        end: str,
+        collection: str = Query(..., min_length=1, max_length=180),
+        start: str = Query(...),
+        end: str = Query(...),
         lon: float = Query(..., ge=-180, le=180),
         lat: float = Query(..., ge=-80, le=80),
         radius_m: float = Query(1000, ge=100, le=5000),
-        criterion: Literal["cloud", "unusable"] = "cloud",
+        criterion: Literal["cloud", "unusable", "catalog_cloud"] = "cloud",
     ):
+        if not supports_criterion(collection, criterion):
+            raise HTTPException(422, 'Critério incompatível com a coleção')
         return run(lambda: service.best_images(collection, lon, lat, radius_m, start, end, criterion))
 
     @app.get("/items/{collection}/{item}")

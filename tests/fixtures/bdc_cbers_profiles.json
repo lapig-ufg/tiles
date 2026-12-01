@@ -1,0 +1,2753 @@
+{
+  "source": "https://data.inpe.br/bdc/stac/v1/collections",
+  "collections": [
+    {
+      "id": "CBERS-WFI-8D-1",
+      "item_assets": {
+        "EVI": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band EVI"
+        },
+        "NDVI": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band NDVI"
+        },
+        "CMASK": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band CMASK"
+        },
+        "BAND13": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band 13 blue"
+        },
+        "BAND14": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band 14 green"
+        },
+        "BAND15": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band 15 red"
+        },
+        "BAND16": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band 16 NIR"
+        },
+        "CLEAROB": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Clear observation"
+        },
+        "TOTALOB": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Total observation count"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND15",
+            "blue": "BAND13",
+            "green": "BAND16"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        },
+        "DATASOURCE": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Data Source"
+        },
+        "PROVENANCE": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Day of year"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND15",
+              "BAND14",
+              "BAND13"
+            ],
+            "rescale": [
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "cube"
+    },
+    {
+      "id": "CB2B-HRC-L2-DN-1",
+      "item_assets": {
+        "BAND1": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND1 pan"
+        },
+        "BAND1_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND1 xml"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND1",
+            "blue": "BAND1",
+            "green": "BAND1"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        },
+        "image_metadata": {
+          "type": "application/json",
+          "roles": [
+            "data"
+          ]
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "Band 1",
+            "assets": [
+              "BAND1"
+            ],
+            "rescale": [
+              [
+                0,
+                255
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4-PAN5M-L4-DN-1",
+      "item_assets": {
+        "BAND1": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND1 pan"
+        },
+        "BAND1_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND1 xml"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND1",
+            "blue": "BAND1",
+            "green": "BAND1"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "pan": {
+            "title": "PAN",
+            "assets": [
+              "BAND1"
+            ],
+            "rescale": [
+              [
+                0,
+                3000
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4-PAN5M-L2-DN-1",
+      "item_assets": {
+        "BAND1": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND1 pan"
+        },
+        "BAND1_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND1 xml"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND1",
+            "blue": "BAND1",
+            "green": "BAND1"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "pan": {
+            "title": "PAN",
+            "assets": [
+              "BAND1"
+            ],
+            "rescale": [
+              [
+                0,
+                255
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CBERS4-WFI-16D-2",
+      "item_assets": {
+        "EVI": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band EVI"
+        },
+        "NDVI": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band NDVI"
+        },
+        "CMASK": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band CMASK"
+        },
+        "BAND13": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band 13 blue"
+        },
+        "BAND14": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band 14 green"
+        },
+        "BAND15": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band 15 red"
+        },
+        "BAND16": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band 16 NIR"
+        },
+        "CLEAROB": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Clear observation"
+        },
+        "TOTALOB": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Total observation count"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND15",
+            "blue": "BAND13",
+            "green": "BAND16"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        },
+        "PROVENANCE": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Day of year"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND15",
+              "BAND14",
+              "BAND13"
+            ],
+            "rescale": [
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "cube"
+    },
+    {
+      "id": "CB4-PAN10M-L2-DN-1",
+      "item_assets": {
+        "BAND2": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND2 green"
+        },
+        "BAND3": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND3 red"
+        },
+        "BAND4": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND4 nir"
+        },
+        "BAND2_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND2 xml"
+        },
+        "BAND3_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND3 xml"
+        },
+        "BAND4_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND4 xml"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND3",
+            "blue": "BAND2",
+            "green": "BAND4"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "nrb": {
+            "title": "Nir Red Blue",
+            "assets": [
+              "BAND4",
+              "BAND3",
+              "BAND2"
+            ],
+            "rescale": [
+              [
+                0,
+                200
+              ],
+              [
+                0,
+                200
+              ],
+              [
+                0,
+                200
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4A-WPM-L4-DN-1",
+      "item_assets": {
+        "BAND0": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND0 pan"
+        },
+        "BAND1": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND1 blue"
+        },
+        "BAND2": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND2 green"
+        },
+        "BAND3": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND3 red"
+        },
+        "BAND4": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND4 nir"
+        },
+        "BAND0_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND0 xml"
+        },
+        "BAND1_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND1 xml"
+        },
+        "BAND2_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND2 xml"
+        },
+        "BAND3_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND3 xml"
+        },
+        "BAND4_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND4 xml"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND3",
+            "blue": "BAND2",
+            "green": "BAND4"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND3",
+              "BAND4",
+              "BAND2"
+            ],
+            "rescale": [
+              [
+                0,
+                1200
+              ],
+              [
+                0,
+                1200
+              ],
+              [
+                0,
+                1200
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4-PAN10M-L4-DN-1",
+      "item_assets": {
+        "BAND2": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND2 green"
+        },
+        "BAND3": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND3 red"
+        },
+        "BAND4": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND4 nir"
+        },
+        "BAND2_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND2 xml"
+        },
+        "BAND3_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND3 xml"
+        },
+        "BAND4_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND4 xml"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND3",
+            "blue": "BAND2",
+            "green": "BAND4"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "nrb": {
+            "title": "Nir Red Blue",
+            "assets": [
+              "BAND4",
+              "BAND3",
+              "BAND2"
+            ],
+            "rescale": [
+              [
+                0,
+                200
+              ],
+              [
+                0,
+                200
+              ],
+              [
+                0,
+                200
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CBERS4-MUX-2M-1",
+      "item_assets": {
+        "EVI": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band EVI"
+        },
+        "NDVI": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band NDVI"
+        },
+        "BAND5": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band blue"
+        },
+        "BAND6": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band green"
+        },
+        "BAND7": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band red"
+        },
+        "BAND8": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band nir"
+        },
+        "CMASK": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band cmask"
+        },
+        "CLEAROB": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Clear observation"
+        },
+        "TOTALOB": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Total observation count"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        },
+        "PROVENANCE": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Day of year"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND7",
+              "BAND6",
+              "BAND5"
+            ],
+            "rescale": [
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "cube"
+    },
+    {
+      "id": "CB4A-MUX-L4-DN-1",
+      "item_assets": {
+        "BAND5": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND5 blue"
+        },
+        "BAND6": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND6 green"
+        },
+        "BAND7": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND7 red"
+        },
+        "BAND8": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND8 nir"
+        },
+        "BAND5_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND5 xml"
+        },
+        "BAND6_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND6 xml"
+        },
+        "BAND7_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND7 xml"
+        },
+        "BAND8_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND8 xml"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND7",
+            "blue": "BAND6",
+            "green": "BAND8"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND7",
+              "BAND6",
+              "BAND5"
+            ],
+            "rescale": [
+              [
+                0,
+                255
+              ],
+              [
+                0,
+                255
+              ],
+              [
+                0,
+                255
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4A-WFI-L2-DN-1",
+      "item_assets": {
+        "BAND13": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band blue"
+        },
+        "BAND14": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band green"
+        },
+        "BAND15": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band red"
+        },
+        "BAND16": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band nir"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND13",
+            "blue": "BAND15",
+            "green": "BAND14"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        },
+        "BAND13_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "BAND14_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "BAND15_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "BAND16_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND15",
+              "BAND14",
+              "BAND13"
+            ],
+            "rescale": [
+              [
+                0,
+                1000
+              ],
+              [
+                0,
+                1000
+              ],
+              [
+                0,
+                1000
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4-MUX-L4-DN-1",
+      "item_assets": {
+        "BAND5": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND5 blue"
+        },
+        "BAND6": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND6 green"
+        },
+        "BAND7": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND7 red"
+        },
+        "BAND8": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND8 nir"
+        },
+        "BAND5_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND5 xml"
+        },
+        "BAND6_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND6 xml"
+        },
+        "BAND7_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND7 xml"
+        },
+        "BAND8_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND8 xml"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND7",
+            "blue": "BAND5",
+            "green": "BAND8"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND7",
+              "BAND6",
+              "BAND5"
+            ],
+            "rescale": [
+              [
+                0,
+                150
+              ],
+              [
+                0,
+                150
+              ],
+              [
+                0,
+                150
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4A-WFI-L4-DN-1",
+      "item_assets": {
+        "BAND13": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band blue"
+        },
+        "BAND14": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band green"
+        },
+        "BAND15": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band red"
+        },
+        "BAND16": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band nir"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND13",
+            "blue": "BAND15",
+            "green": "BAND14"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        },
+        "BAND13_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "BAND14_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "BAND15_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "BAND16_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "LEFT_BAND13_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "LEFT_BAND14_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "LEFT_BAND15_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "LEFT_BAND16_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "RIGHT_BAND13_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "RIGHT_BAND14_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "RIGHT_BAND15_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "RIGHT_BAND16_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND15",
+              "BAND14",
+              "BAND13"
+            ],
+            "rescale": [
+              [
+                0,
+                1000
+              ],
+              [
+                0,
+                1000
+              ],
+              [
+                0,
+                1000
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4A-WPM-L2-DN-1",
+      "item_assets": {
+        "BAND0": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND0 pan"
+        },
+        "BAND1": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND1 blue"
+        },
+        "BAND2": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND2 green"
+        },
+        "BAND3": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND3 red"
+        },
+        "BAND4": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND4 nir"
+        },
+        "BAND0_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND0 xml"
+        },
+        "BAND1_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND1 xml"
+        },
+        "BAND2_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND2 xml"
+        },
+        "BAND3_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND3 xml"
+        },
+        "BAND4_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND4 xml"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND3",
+            "blue": "BAND2",
+            "green": "BAND4"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND3",
+              "BAND4",
+              "BAND2"
+            ],
+            "rescale": [
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB2-CCD-L2-DN-1",
+      "item_assets": {
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "CCD1XS_BAND3",
+            "blue": "CCD1XS_BAND2",
+            "green": "CCD1XS_BAND4"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        },
+        "CCD1XS_BAND2": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "CCD1XS_BAND2 green"
+        },
+        "CCD1XS_BAND3": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "CCD1XS_BAND3 red"
+        },
+        "CCD1XS_BAND4": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "CCD1XS_BAND4 nir"
+        },
+        "CCD2XS_BAND1": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "CCD2XS_BAND1 blue"
+        },
+        "CCD2XS_BAND3": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "CCD2XS_BAND3 red"
+        },
+        "CCD2PAN_BAND5": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "CCD2PAN_BAND5 pan"
+        },
+        "image_metadata": {
+          "type": "application/json",
+          "roles": [
+            "data"
+          ]
+        },
+        "CCD1XS_BAND2_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "CCD1XS_BAND2 xml"
+        },
+        "CCD1XS_BAND3_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "CCD1XS_BAND3 xml"
+        },
+        "CCD1XS_BAND4_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "CCD1XS_BAND4 xml"
+        },
+        "CCD2XS_BAND1_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "CCD2XS_BAND1 xml"
+        },
+        "CCD2XS_BAND3_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "CCD2XS_BAND3 xml"
+        },
+        "CCD2PAN_BAND5_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "CCD2PAN_BAND5 xml"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "CCD1XS_BAND2",
+              "CCD1XS_BAND3",
+              "CCD1XS_BAND4"
+            ],
+            "rescale": [
+              [
+                0,
+                255
+              ],
+              [
+                0,
+                255
+              ],
+              [
+                0,
+                255
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4A-MUX-L2-DN-1",
+      "item_assets": {
+        "BAND5": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND5 blue"
+        },
+        "BAND6": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND6 green"
+        },
+        "BAND7": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND7 red"
+        },
+        "BAND8": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND8 nir"
+        },
+        "BAND5_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND5 xml"
+        },
+        "BAND6_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND6 xml"
+        },
+        "BAND7_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND7 xml"
+        },
+        "BAND8_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND8 xml"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND7",
+            "blue": "BAND6",
+            "green": "BAND8"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND7",
+              "BAND6",
+              "BAND5"
+            ],
+            "rescale": [
+              [
+                0,
+                255
+              ],
+              [
+                0,
+                255
+              ],
+              [
+                0,
+                255
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4-WFI-L4-SR-1",
+      "item_assets": {
+        "CMASK": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band cmask"
+        },
+        "BAND13": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band blue"
+        },
+        "BAND14": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band green"
+        },
+        "BAND15": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band red"
+        },
+        "BAND16": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band nir"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND15",
+            "blue": "BAND13",
+            "green": "BAND16"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND15",
+              "BAND14",
+              "BAND13"
+            ],
+            "rescale": [
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4-MUX-L2-DN-1",
+      "item_assets": {
+        "BAND5": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND5 blue"
+        },
+        "BAND6": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND6 green"
+        },
+        "BAND7": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND7 red"
+        },
+        "BAND8": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND8 nir"
+        },
+        "BAND5_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND5 xml"
+        },
+        "BAND6_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND6 xml"
+        },
+        "BAND7_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND7 xml"
+        },
+        "BAND8_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND8 xml"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND7",
+            "blue": "BAND5",
+            "green": "BAND8"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND7",
+              "BAND6",
+              "BAND5"
+            ],
+            "rescale": [
+              [
+                0,
+                150
+              ],
+              [
+                0,
+                150
+              ],
+              [
+                0,
+                150
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4-WFI-L2-DN-1",
+      "item_assets": {
+        "BAND13": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "Band blue"
+        },
+        "BAND14": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "Band green"
+        },
+        "BAND15": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "Band red"
+        },
+        "BAND16": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "Band nir"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND15",
+            "blue": "BAND13",
+            "green": "BAND16"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        },
+        "BAND13_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "BAND14_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "BAND15_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "BAND16_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND15",
+              "BAND14",
+              "BAND13"
+            ],
+            "rescale": [
+              [
+                0,
+                1000
+              ],
+              [
+                0,
+                1000
+              ],
+              [
+                0,
+                1000
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4-MUX-L4-SR-1",
+      "item_assets": {
+        "BAND5": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band blue"
+        },
+        "BAND6": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band green"
+        },
+        "BAND7": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band red"
+        },
+        "BAND8": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band nir"
+        },
+        "CMASK": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band cmask"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND7",
+            "blue": "BAND5",
+            "green": "BAND8"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND7",
+              "BAND6",
+              "BAND5"
+            ],
+            "rescale": [
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB2B-CCD-L2-DN-1",
+      "item_assets": {
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND3",
+            "blue": "BAND2",
+            "green": "BAND4"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        },
+        "CCD1XS_BAND2": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "CCD1XS_BAND2 green"
+        },
+        "CCD1XS_BAND3": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "CCD1XS_BAND3 red"
+        },
+        "CCD1XS_BAND4": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "CCD1XS_BAND4 nir"
+        },
+        "CCD2XS_BAND1": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "CCD2XS_BAND1 blue"
+        },
+        "CCD2XS_BAND3": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "CCD2XS_BAND3 red"
+        },
+        "CCD2PAN_BAND5": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "CCD2PAN_BAND5 pan"
+        },
+        "image_metadata": {
+          "type": "application/json",
+          "roles": [
+            "data"
+          ]
+        },
+        "CCD1XS_BAND2_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "CCD1XS_BAND2 xml"
+        },
+        "CCD1XS_BAND3_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "CCD1XS_BAND3 xml"
+        },
+        "CCD1XS_BAND4_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "CCD1XS_BAND4 xml"
+        },
+        "CCD2XS_BAND1_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "CCD2XS_BAND1 xml"
+        },
+        "CCD2XS_BAND3_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "CCD2XS_BAND3 xml"
+        },
+        "CCD2PAN_BAND5_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "CCD2PAN_BAND5 xml"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "CCD1XS_BAND4",
+              "CCD1XS_BAND3",
+              "CCD1XS_BAND2"
+            ],
+            "rescale": [
+              [
+                0,
+                255
+              ],
+              [
+                0,
+                255
+              ],
+              [
+                0,
+                255
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4A-WFI-L4-SR-1",
+      "item_assets": {
+        "CMASK": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band cmask"
+        },
+        "BAND13": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band blue"
+        },
+        "BAND14": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band green"
+        },
+        "BAND15": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band red"
+        },
+        "BAND16": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band nir"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND15",
+            "blue": "BAND13",
+            "green": "BAND16"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND15",
+              "BAND14",
+              "BAND13"
+            ],
+            "rescale": [
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4A-MUX-L4-SR-1",
+      "item_assets": {
+        "BAND5": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND5 blue"
+        },
+        "BAND6": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND6 green"
+        },
+        "BAND7": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND7 red"
+        },
+        "BAND8": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND8 nir"
+        },
+        "CMASK": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "Band cmask"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND7",
+            "blue": "BAND6",
+            "green": "BAND8"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND7",
+              "BAND6",
+              "BAND5"
+            ],
+            "rescale": [
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ],
+              [
+                0,
+                3000
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB2B-WFI-L2-DN-1",
+      "item_assets": {
+        "BAND1": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND1 red"
+        },
+        "BAND2": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "BAND2 nir"
+        },
+        "BAND1_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND1 xml"
+        },
+        "BAND2_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND2 xml"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND1",
+            "blue": "BAND1",
+            "green": "BAND2"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        },
+        "image_metadata": {
+          "type": "application/json",
+          "roles": [
+            "data"
+          ]
+        }
+      },
+      "properties": {
+        "renders": {
+          "nrn": {
+            "title": "True Color",
+            "assets": [
+              "BAND1",
+              "BAND2",
+              "BAND1"
+            ],
+            "rescale": [
+              [
+                0,
+                400
+              ],
+              [
+                0,
+                400
+              ],
+              [
+                0,
+                400
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4-WFI-L4-DN-1",
+      "item_assets": {
+        "BAND13": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "Band blue"
+        },
+        "BAND14": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "Band green"
+        },
+        "BAND15": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "Band red"
+        },
+        "BAND16": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "Band nir"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND15",
+            "blue": "BAND13",
+            "green": "BAND16"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        },
+        "BAND13_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "BAND14_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "BAND15_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "BAND16_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "LEFT_BAND13_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "LEFT_BAND14_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "LEFT_BAND15_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "LEFT_BAND16_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "RIGHT_BAND13_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "RIGHT_BAND14_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "RIGHT_BAND15_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        },
+        "RIGHT_BAND16_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ]
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "True Color",
+            "assets": [
+              "BAND15",
+              "BAND14",
+              "BAND13"
+            ],
+            "rescale": [
+              [
+                0,
+                1000
+              ],
+              [
+                0,
+                1000
+              ],
+              [
+                0,
+                1000
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB2-WFI-L2-DN-1",
+      "item_assets": {
+        "BAND1": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "Band red"
+        },
+        "BAND2": {
+          "type": "image/tiff; application=geotiff",
+          "roles": [
+            "data"
+          ],
+          "title": "Band nir"
+        },
+        "BAND1_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND1_xml xml"
+        },
+        "BAND2_xml": {
+          "type": "application/xml",
+          "roles": [
+            "metadata"
+          ],
+          "title": "BAND2_xml xml"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "red",
+            "blue": "red",
+            "green": "nir"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        },
+        "image_metadata": {
+          "type": "application/json",
+          "roles": [
+            "data"
+          ],
+          "title": "Image Metadata"
+        }
+      },
+      "properties": {
+        "renders": {
+          "rgb": {
+            "title": "Red NIR Red",
+            "assets": [
+              "BAND1",
+              "BAND2",
+              "BAND1"
+            ],
+            "rescale": [
+              [
+                0,
+                255
+              ],
+              [
+                0,
+                255
+              ],
+              [
+                0,
+                255
+              ]
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "CB4A-WPM-PCA-FUSED-1",
+      "item_assets": {
+        "rgb": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "rgb"
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "tci": {
+            "title": "True Color Image",
+            "assets": [
+              "tci"
+            ],
+            "resampling": "nearest"
+          }
+        }
+      },
+      "bdc:type": "collection"
+    },
+    {
+      "id": "mosaic-cbers4a-paraiba-3m-1",
+      "item_assets": {
+        "visual": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "False Color Composition of the mosaic. Contains CBERS-4A/WFI Bands 16, 15 and 14."
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND16",
+            "blue": "BAND14",
+            "green": "BAND15"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "visual": {
+            "title": "visual",
+            "assets": [
+              "visual"
+            ],
+            "resampling": "nearest"
+          }
+        },
+        "bdc:applications": [
+          "BDCExplorer"
+        ],
+        "created": "2024-05-03T17:58:15.432702Z",
+        "updated": "2024-05-03T17:58:15.432710Z",
+        "eo:bands": [
+          {
+            "name": "BAND14",
+            "common_name": "green",
+            "description": "B14 green band from 0.52 to 0.59 micrometers resampled to 8 bits",
+            "min": 0.0,
+            "max": 255.0,
+            "nodata": 0.0,
+            "scale": 1.0,
+            "scale_add": null,
+            "data_type": "uint8",
+            "resolution_x": 55.0,
+            "resolution_y": 55.0,
+            "center_wavelength": 0.555,
+            "full_width_half_max": 0.07
+          },
+          {
+            "name": "BAND15",
+            "common_name": "red",
+            "description": "B15 red band from 0.63 to 0.69 micrometers resampled to 8 bits",
+            "min": 0.0,
+            "max": 255.0,
+            "nodata": 0.0,
+            "scale": 1.0,
+            "scale_add": null,
+            "data_type": "uint8",
+            "resolution_x": 55.0,
+            "resolution_y": 55.0,
+            "center_wavelength": 0.66,
+            "full_width_half_max": 0.06
+          },
+          {
+            "name": "BAND16",
+            "common_name": "nir",
+            "description": "B16 nir band from 0.77 to 0.89 micrometers resampled to 8 bits",
+            "min": 0.0,
+            "max": 255.0,
+            "nodata": 0.0,
+            "scale": 1.0,
+            "scale_add": null,
+            "data_type": "uint8",
+            "resolution_x": 55.0,
+            "resolution_y": 55.0,
+            "center_wavelength": 0.83,
+            "full_width_half_max": 0.12
+          }
+        ]
+      },
+      "bdc:type": "mosaic"
+    },
+    {
+      "id": "mosaic-cbers4-brazil-3m-1",
+      "item_assets": {
+        "visual": {
+          "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+          "roles": [
+            "data"
+          ],
+          "title": "False Color Composition of the mosaic. Contains CBERS-4/WFI Bands 15, 16 and 13."
+        },
+        "thumbnail": {
+          "type": "image/png",
+          "bands": {
+            "red": "BAND15",
+            "blue": "BAND13",
+            "green": "BAND16"
+          },
+          "roles": [
+            "thumbnail"
+          ],
+          "title": "Thumbnail"
+        }
+      },
+      "properties": {
+        "renders": {
+          "visual": {
+            "title": "visual",
+            "assets": [
+              "visual"
+            ],
+            "resampling": "nearest"
+          }
+        },
+        "bdc:applications": [
+          "BDCExplorer"
+        ],
+        "created": "2024-05-03T17:01:36.313228Z",
+        "updated": "2024-05-03T17:01:36.313235Z",
+        "eo:bands": [
+          {
+            "name": "BAND13",
+            "common_name": "blue",
+            "description": "B13 blue band from 0.45 to 0.52 micrometers resampled to 8 bits",
+            "min": 0.0,
+            "max": 255.0,
+            "nodata": 0.0,
+            "scale": 1.0,
+            "scale_add": null,
+            "data_type": "uint8",
+            "resolution_x": 64.0,
+            "resolution_y": 64.0,
+            "center_wavelength": 0.485,
+            "full_width_half_max": 0.07
+          },
+          {
+            "name": "BAND15",
+            "common_name": "red",
+            "description": "B15 red band from 0.63 to 0.69 micrometers resampled to 8 bits",
+            "min": 0.0,
+            "max": 255.0,
+            "nodata": 0.0,
+            "scale": 1.0,
+            "scale_add": null,
+            "data_type": "uint8",
+            "resolution_x": 64.0,
+            "resolution_y": 64.0,
+            "center_wavelength": 0.66,
+            "full_width_half_max": 0.06
+          },
+          {
+            "name": "BAND16",
+            "common_name": "nir",
+            "description": "B16 nir band from 0.77 to 0.89 micrometers resampled to 8 bits",
+            "min": 0.0,
+            "max": 255.0,
+            "nodata": 0.0,
+            "scale": 1.0,
+            "scale_add": null,
+            "data_type": "uint8",
+            "resolution_x": 64.0,
+            "resolution_y": 64.0,
+            "center_wavelength": 0.83,
+            "full_width_half_max": 0.12
+          }
+        ]
+      },
+      "bdc:type": "mosaic"
+    }
+  ]
+}

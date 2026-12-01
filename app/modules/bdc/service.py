@@ -15,7 +15,8 @@ from PIL import Image
 from rio_tiler.errors import TileOutsideBounds
 from rio_tiler.io import Reader
 
-from .catalog import STAC, tile_region
+from .catalog import STAC, parse_acquisition_datetime, tile_region
+from .collection_policy import is_cbers, supports_criterion
 from .profiles import collection_summary, profiles
 from .transport import RangeBridge, Transport, atomic_write, digest, file_lock
 from .visualization import GDAL_OPTIONS, visualize
@@ -85,10 +86,11 @@ class BdcService:
         with self.remote() as remote:
             return remote.json(STAC + "/collections")["collections"]
 
-    def collection(self, collection_id):
+    def collection(self, collection_id, *, remote=None):
         identifier(collection_id)
+        collections = self.collections() if remote is None else remote.json(STAC + '/collections')['collections']
         collection = next(
-            (c for c in self.collections() if c["id"] == collection_id), None
+            (c for c in collections if c["id"] == collection_id), None
         )
         if collection is None:
             raise ValueError("Coleção não encontrada")
@@ -147,19 +149,37 @@ class BdcService:
         from .local_quality import compare
 
         with self.remote() as remote:
-            return compare(remote, collection, lon, lat, radius, start, end, criterion)
+            metadata = self.selection_collection(collection, criterion, remote=remote)
+            options = {'catalog_collection': metadata} if is_cbers(collection) else {}
+            result = compare(remote, collection, lon, lat, radius, start, end, criterion,
+                             **options)
+        return selection_metadata(result, metadata)
+
+    def selection_collection(self, collection, criterion, *, remote=None):
+        if not supports_criterion(collection, criterion):
+            raise ValueError('Critério incompatível com a coleção')
+        if not is_cbers(collection):
+            return {'id': collection}
+        metadata = self.collection(collection, remote=remote)
+        summary = collection_summary(metadata)
+        strategy = {'cloud': 'local_cloud', 'catalog_cloud': 'catalog_cloud'}[criterion]
+        if strategy not in summary['selectionStrategies']:
+            raise ValueError('Critério indisponível nos metadados da coleção')
+        if not summary['profiles']:
+            raise ValueError('Composições indisponíveis nos metadados da coleção')
+        return metadata
 
     def select_images(self, params, check, *, retry_token=None):
         from .local_quality import compare_partitioned
+        check()
         with self.remote(retry_token=retry_token) as remote:
+            metadata = self.selection_collection(params['collection'], params['criterion'], remote=remote)
+            check()
+            options = {'catalog_collection': metadata} if is_cbers(params['collection']) else {}
             result = compare_partitioned(remote, params['collection'], params['lon'], params['lat'],
                                          params['radius_m'], params['start'], params['end'],
-                                         params['criterion'], check=check)
-        for row in result['rows']:
-            item = row.pop('item')
-            row['datetime'] = item.get('properties', {}).get('datetime')
-            row['profiles'] = [profile['id'] for profile in profiles({'id': params['collection']}, item)]
-        return result
+                                         params['criterion'], check=check, **options)
+        return selection_metadata(result, metadata, remove_items=True)
 
     def item(self, collection_id, item_id):
         identifier(collection_id)
@@ -301,6 +321,11 @@ class BdcService:
                     ).hostname != "data.inpe.br" or "tiff" not in asset.get("type", ""):
                         raise ValueError("Asset não é um COG público do BDC")
                     with Reader(bridge.url(url)) as reader:
+                        if profile.get('native_rgb'):
+                            colors = tuple(color.name for color in reader.dataset.colorinterp)
+                            if (colors not in {('red', 'green', 'blue'), ('red', 'green', 'blue', 'alpha')}
+                                    or any(dtype != 'uint8' for dtype in reader.dataset.dtypes)):
+                                raise ValueError('Raster incompatível com a composição RGB de 8 bits')
                         declared = (
                             asset.get("raster:bands") or asset.get("eo:bands") or [{}]
                         )
@@ -341,3 +366,13 @@ class BdcService:
             profile["gamma"],
             profile["ndvi"],
         )
+
+
+def selection_metadata(result, collection, *, remove_items=False):
+    for row in result['rows']:
+        item = row.pop('item') if remove_items else row['item']
+        properties = item.get('properties', {})
+        row['datetime'] = next((value for value in (properties.get('datetime'), properties.get('start_datetime'))
+                                if parse_acquisition_datetime(value) is not None), None)
+        row['profiles'] = [profile['id'] for profile in profiles(collection, item)]
+    return result

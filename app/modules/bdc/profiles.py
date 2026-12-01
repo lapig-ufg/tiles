@@ -3,6 +3,7 @@ import json
 import re
 from pathlib import Path
 
+from .collection_policy import CMASK_COLLECTIONS, is_cbers
 from .visualization import VIS
 
 LABELS = {
@@ -113,9 +114,24 @@ def profiles(collection, item=None):
                 )
             ]
     renders = collection.get("properties", {}).get("renders", {})
+    if is_cbers(source) and source.startswith("mosaic-cbers"):
+        bands = collection.get("properties", {}).get("eo:bands", [])
+        visual = renders.get("visual", {})
+        aliases = [name for name in ("visual", "VISUAL") if name in assets]
+        if (visual.get("assets") == ["visual"] and len(aliases) == 1
+                and "tiff" in assets[aliases[0]].get("type", "")
+                and len(bands) == 3 and all(band.get("data_type") == "uint8"
+                                          and band.get("min") == 0 and band.get("max") == 255 for band in bands)):
+            return [dict(id="catalog-visual", label="Composição do catálogo", bands=aliases, native_rgb=True,
+                         min=[0] * 3, max=[255] * 3, gamma=1, scale=1, offset=0,
+                         ndvi=False, fidelity="D", note="Ativo multicanal de 8 bits declarado no catálogo BDC.")]
     for name, spec in renders.items():
         bands = spec.get("assets", [])
         ranges = spec.get("rescale", [])
+        if is_cbers(source) and len(bands) == 1 and len(ranges) == 1:
+            # O renderizador exige três canais; a banda pancromática alimenta R, G e B.
+            bands = bands * 3
+            ranges = ranges * 3
         if len(bands) != 3 or len(ranges) != 3:
             continue
         if not all(b in assets and "tiff" in assets[b].get("type", "") for b in bands):
@@ -142,6 +158,12 @@ def profiles(collection, item=None):
 
 def collection_summary(collection):
     assets = collection.get("item_assets", {})
+    strategies = []
+    if collection["id"] in {"landsat-2", "S2_L2A-1"}:
+        strategies = ["local_cloud", "local_unusable"]
+    elif is_cbers(collection["id"]):
+        strategies = (["local_cloud", "catalog_cloud"]
+                      if collection["id"] in CMASK_COLLECTIONS else ["catalog_cloud"])
     return dict(
         id=collection["id"],
         title=collection.get("title", collection["id"]),
@@ -156,4 +178,5 @@ def collection_summary(collection):
         has_cog=any("tiff" in a.get("type", "") for a in assets.values()),
         public=collection.get("bdc:public", None),
         profiles=profiles(collection),
+        selectionStrategies=strategies,
     )

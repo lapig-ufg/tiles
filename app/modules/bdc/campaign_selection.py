@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from pymongo.errors import DuplicateKeyError
 
+from .collection_policy import supports_criterion
 from .selection_jobs import SelectionJobStore, enqueue_selection, public_job
 
 
@@ -59,6 +60,8 @@ def identity(campaign, point, year, period):
     config = campaign.get('bdcConfig') or {}
     lon, lat = point.get('lon'), point.get('lat')
     radius, revision = config.get('bufferRadiusM'), config.get('selectionRevision')
+    criterion = {'local_cloud': 'cloud', 'local_unusable': 'unusable',
+                 'catalog_cloud': 'catalog_cloud'}.get(config.get('selectionStrategy'))
     try:
         valid_year = _integer(year) and float(campaign['initialYear']) <= year <= float(campaign['finalYear'])
     except (KeyError, TypeError, ValueError):
@@ -66,13 +69,12 @@ def identity(campaign, point, year, period):
     if (campaign.get('imagerySource') != 'bdc' or point.get('campaign') != campaign.get('_id')
             or not valid_year or period not in ('DRY', 'WET')
             or not _number(lon) or abs(lon) > 180 or not _number(lat) or abs(lat) > 80
-            or config.get('collection') not in ('landsat-2', 'S2_L2A-1')
-            or not _integer(revision) or revision < 1 or not _number(radius) or not 100 <= radius <= 5000
-            or config.get('selectionStrategy') not in ('local_cloud', 'local_unusable')):
+            or not supports_criterion(config.get('collection'), criterion)
+            or not _integer(revision) or revision < 1 or not _number(radius) or not 100 <= radius <= 5000):
         raise SelectionInvalid('Ponto ou período BDC inválido.')
     year = int(year)
     params = {'collection': config['collection'], 'lon': lon, 'lat': lat, 'radius_m': radius,
-              'criterion': 'unusable' if config['selectionStrategy'] == 'local_unusable' else 'cloud',
+              'criterion': criterion,
               'start': str(year) + ('-01-01' if period == 'WET' else '-06-01'),
               'end': str(year) + ('-04-30' if period == 'WET' else '-10-30')}
     key = _js_json([campaign['_id'], point['_id'], revision, year, period, params])

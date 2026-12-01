@@ -1,12 +1,23 @@
 import calendar
 import math
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 from urllib.parse import urlencode
 
 import geohash
 
 STAC = "https://data.inpe.br/bdc/stac/v1"
+
+
+def parse_acquisition_datetime(value):
+    try:
+        acquired = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        acquired = acquired if acquired.tzinfo else acquired.replace(tzinfo=timezone.utc)
+        if math.isfinite(acquired.timestamp()):
+            return acquired
+    except (AttributeError, TypeError, ValueError, OverflowError, OSError):
+        pass
+    return None
 
 
 def period_dates(period, year, month=1):

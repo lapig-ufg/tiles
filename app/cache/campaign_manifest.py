@@ -9,6 +9,8 @@ from app.cache.keys import build_tile_cache_keys
 
 def campaign_config(campaign, width=512, height=512):
     layer = {'landsat': 'landsat', 'sentinel-2': 's2_harmonized'}.get(campaign.get('imageType'))
+    if campaign.get('imageType') == 'cbers' and campaign.get('imagerySource') == 'bdc':
+        layer = 'cbers'
     if layer is None or campaign.get('useDynamicMaps') is not True or campaign.get('wmsConfig', {}).get('enabled'):
         raise ValueError('O cache offline requer mapas dinâmicos Landsat ou Sentinel sem substituição WMS')
     first, last = campaign.get('initialYear'), campaign.get('finalYear')
@@ -52,23 +54,36 @@ def campaign_config(campaign, width=512, height=512):
 
 
 def bdc_config(campaign):
+    from app.modules.bdc.collection_policy import is_cbers, supports_criterion
     from app.modules.bdc.profiles import profiles
 
     config = campaign.get('bdcConfig')
     expected = {'landsat': 'landsat-2', 'sentinel-2': 'S2_L2A-1'}.get(campaign.get('imageType'))
-    if not isinstance(config, dict) or config.get('collection') != expected:
+    cbers = campaign.get('imageType') == 'cbers'
+    if (not isinstance(config, dict)
+            or (not is_cbers(config.get('collection')) if cbers else
+                expected is None or config.get('collection') != expected)):
         raise ValueError('Coleção BDC incompatível com o sensor')
+    criterion = {'local_cloud': 'cloud', 'local_unusable': 'unusable',
+                 'catalog_cloud': 'catalog_cloud'}.get(config.get('selectionStrategy'))
     revision, radius = config.get('selectionRevision'), config.get('bufferRadiusM')
     if (type(config.get('schemaVersion')) is not int or config['schemaVersion'] != 1
             or type(revision) is not int or not 1 <= revision <= 9007199254740991
             or type(radius) not in (int, float) or not math.isfinite(radius) or not 100 <= radius <= 5000
             or config.get('periodPolicy') != 'tvi-seasonal-v1'
-            or config.get('selectionStrategy') not in {'local_cloud', 'local_unusable'}):
+            or not supports_criterion(config.get('collection'), criterion)):
         raise ValueError('Configuração de seleção BDC inválida')
     selected = config.get('profiles')
-    available = {profile['id'] for profile in profiles({'id': expected})}
+    available = {profile['id'] for profile in profiles({'id': expected})} if not cbers else set()
+    def valid_profile(profile):
+        if not isinstance(profile, str):
+            return False
+        if cbers:
+            # A existência do perfil é validada com os metadados na renderização.
+            return re.fullmatch(r'catalog-[A-Za-z0-9][A-Za-z0-9_-]{0,91}', profile) is not None
+        return profile in available
     if (not isinstance(selected, list) or not selected or len(selected) > 32
-            or any(not isinstance(profile, str) or profile not in available for profile in selected)
+            or any(not valid_profile(profile) for profile in selected)
             or config.get('defaultProfile') not in selected):
         raise ValueError('Composições BDC inválidas')
     return {key: config[key] for key in ('schemaVersion', 'collection', 'selectionRevision',

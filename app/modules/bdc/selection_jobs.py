@@ -12,6 +12,7 @@ from pymongo import MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from .transport import ServicePaused, digest
+from .collection_policy import supports_criterion
 
 ALGORITHM_VERSION = 'bdc-local-quality-v1'
 LEASE_SECONDS = 660
@@ -24,18 +25,20 @@ TERMINAL = {'ready', 'no_image', 'failed'}
 
 class SelectionRequest(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
-    collection: Literal['landsat-2', 'S2_L2A-1']
+    collection: str
     lon: float = Field(ge=-180, le=180)
     lat: float = Field(ge=-80, le=80)
     radius_m: float = Field(default=1000, ge=100, le=5000)
     start: date
     end: date
-    criterion: Literal['cloud', 'unusable'] = 'cloud'
+    criterion: Literal['cloud', 'unusable', 'catalog_cloud'] = 'cloud'
     idempotency_key: str = Field(min_length=1, max_length=180, pattern=r'^[A-Za-z0-9_.:-]+$')
     retry: bool = False
 
     @model_validator(mode='after')
     def validate_period(self):
+        if not supports_criterion(self.collection, self.criterion):
+            raise ValueError('Critério incompatível com a coleção')
         if self.start > self.end or (self.end - self.start).days > 366:
             raise ValueError('Escolha um intervalo de até 366 dias')
         return self
