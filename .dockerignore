@@ -16,3 +16,7 @@ docs/
 
 poc/
 output/
+tiles-client/.angular/
+tiles-client/dist/
+.secrets*
+.env.*

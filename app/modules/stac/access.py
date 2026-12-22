@@ -1,5 +1,4 @@
 import hmac
-import os
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -13,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from app.cache.campaign_manifest import campaign_config
 from app.cache.metrics import stac_pending
 from app.core import auth
+from app.core.stac_runtime import read_secret
 from app.core.config import logger, settings
 from app.core.mongodb import get_campaigns_collection
 
@@ -118,7 +118,7 @@ async def authorize(request: Request, campaign_id):
 def require_service(authorization, campaign_id):
     if not authorization.startswith('Bearer '):
         raise HTTPException(401, 'Credencial STAC ausente')
-    token = os.getenv('STAC_SERVICE_TOKEN', '')
+    token = read_secret('STAC_SERVICE_TOKEN')
     if len(token) < 32 or any(ch.isspace() for ch in token):
         raise HTTPException(503, 'Autenticação do serviço STAC indisponível')
     if not hmac.compare_digest(authorization[7:].encode(), token.encode()):

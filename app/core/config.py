@@ -4,6 +4,7 @@ import sys
 from dynaconf import Dynaconf
 from loguru import logger
 
+from app.core.stac_runtime import configure as configure_stac
 from app.core.otel import setup_otel_logging, create_loguru_otel_sink
 
 
@@ -83,6 +84,8 @@ settings = Dynaconf(
     environments=True,
     load_dotenv=True,
 )
+
+configure_stac(settings)
 
 # Configuração unificada do Redis
 # Use REDIS_URL do ambiente ou padrão para container valkey

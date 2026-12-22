@@ -1,3 +1,10 @@
+FROM node:22-bookworm-slim AS mapgrid
+WORKDIR /build
+COPY tiles-client/package.json tiles-client/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY tiles-client/ ./
+RUN npm run build -- --configuration production --base-href /tiles/
+
 FROM python:3.12-slim-bookworm
 
 # A montagem de /etc/localtime deve atingir um arquivo, sem substituir Etc/UTC.
@@ -13,6 +20,7 @@ LABEL maintainer="Jario Matos da Rocha <jairo@jairomr.com.br>"
 WORKDIR /app
 
 COPY . .
+COPY --from=mapgrid /build/dist/tiles/ /opt/mapgrid/
 
 RUN apt-get update && apt-get install --no-install-recommends -y curl build-essential git nano htop && \
     uv pip install --system --no-cache-dir -r requirements.txt

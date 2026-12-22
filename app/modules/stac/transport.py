@@ -47,6 +47,8 @@ def _route(url):
         raise Unavailable()
     parsed = urlsplit(url)
     origin, pattern, region = _ROUTES[parsed.netloc]
+    if os.getenv('STAC_INTERNAL_ONLY') == '1' and origin not in ('earth', 'microsoft'):
+        raise Unavailable()
     if (
         parsed.scheme != 'https'
         or parsed.fragment

@@ -21,6 +21,7 @@ from app.core import settings, logger
 from app.core.config import start_logger, REDIS_URL
 from app.core.metrics import observe_request
 from app.core.database import Base, engine
+from app.mapgrid import mount_mapgrid
 from app.router import created_routes
 from app.utils.cors import origin_regex, allow_origins
 from app.cache import tile_cache
@@ -343,3 +344,4 @@ async def health_check():
     return health_status
 
 app = created_routes(app)
+mount_mapgrid(app)

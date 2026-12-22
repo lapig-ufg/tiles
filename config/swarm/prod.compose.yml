@@ -7,9 +7,25 @@ x-common-config: &common-config
     - /etc/localtime:/etc/localtime:ro
     - /glusterfs/aplications/secrets/gee-sa-pool:/app/.service-accounts:ro
   networks:
+    - stac-private
     - traefik-public
     - tiles-valkey-network
     - mongo-network
+
+x-stac: &stac
+  AWS_EC2_METADATA_DISABLED: "true"
+  STAC_INTERNAL_ONLY: "1"
+  STAC_ENABLED: "${STAC_ENABLED:-true}"
+  STAC_LANDSAT_SOURCE: microsoft
+  STAC_SENTINEL_SOURCE: microsoft
+  STAC_AWS_FALLBACK: "false"
+  STAC_CAMPAIGNS: '${STAC_CAMPAIGNS:-["mapbiomas_pastagem_col11","teste_upload"]}'
+  STAC_PROFILES: '["landsat-tvi-false","landsat-tvi-true","landsat-tvi-agri","landsat-tvi-ndvi","tvi-green","tvi-red","tvi-rgb","tvi-ndvi"]'
+  STAC_BLOCK_CACHE_MIB: "512"
+  STAC_REDIS_URL: redis://stac-valkey:6379/0
+  STAC_BUDGETS: >-
+    {"earth":{"window_seconds":3600,"requests":30,"bytes":15728640,"rpm":15,"concurrency":2,"bytes_per_second":1048576},
+    "microsoft":{"window_seconds":3600,"requests":60,"bytes":41943040,"rpm":24,"concurrency":2,"bytes_per_second":2097152}}
 
 x-google-budget: &google-budget
   GEE_ADMISSION_MAX_CONCURRENT: ${GEE_ADMISSION_MAX_CONCURRENT:-20}
@@ -24,7 +40,7 @@ x-google-budget: &google-budget
   CACHE_MAX_PENDING_BYTES: ${CACHE_MAX_PENDING_BYTES:-67108864}
 
 x-common-celery-env: &common-celery-env
-  <<: *google-budget
+  <<: [*google-budget, *stac]
   GEE_SA_DIRECTORY: /app/.service-accounts/
   LIFESPAN_URL: "24"
   LOG_LEVEL: WARNING
@@ -43,7 +59,7 @@ x-common-celery-env: &common-celery-env
   MONGODB_DB: tvi
 
 x-common-tile-env: &common-tile-env
-  <<: *google-budget
+  <<: [*google-budget, *stac]
   ALLOW_ORIGINS: http://localhost:4200
   GEE_SA_DIRECTORY: /app/.service-accounts/
   LIFESPAN_URL: "24"
@@ -104,6 +120,26 @@ x-deploy-celery-light: &deploy-celery-light
 # Services
 # ========================================
 services:
+  stac-valkey:
+    image: valkey/valkey:8.1.11
+    command: ["valkey-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "4gb", "--maxmemory-policy", "noeviction"]
+    networks: [stac-private]
+    volumes:
+      - stac-data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    deploy:
+      replicas: 1
+      placement:
+        constraints: ["node.labels.stac_valkey == true"]
+      resources:
+        limits:
+          memory: 10g
+        reservations:
+          memory: 4g
   # ========================================
   # Celery Services
   # ========================================
@@ -351,8 +387,11 @@ services:
       - main:app
       - --timeout-keep-alive
       - '300'
+    secrets:
+      - stac_service_token
     environment:
       <<: *common-tile-env
+      STAC_SERVICE_TOKEN_FILE: /run/secrets/stac_service_token
       BDC_ORIGIN_SLOTS: "4"
     deploy:
       mode: replicated
@@ -365,6 +404,13 @@ services:
         - "com.docker.compose.project=tiles"
         - "com.docker.compose.service=api-tiles"
         - "traefik.enable=true"
+        - "traefik.http.routers.tiles-stac.rule=Host(`tiles.lapig.iesa.ufg.br`) && (PathPrefix(`/tiles/`) || PathPrefix(`/api/layers/stac/`) || Query(`provider`,`stac`))"
+        - "traefik.http.routers.tiles-stac.priority=500"
+        - "traefik.http.routers.tiles-stac.entrypoints=websecure"
+        - "traefik.http.routers.tiles-stac.tls=true"
+        - "traefik.http.routers.tiles-stac.tls.certresolver=le"
+        - "traefik.http.routers.tiles-stac.service=tiles-loadbalancer"
+        - "traefik.http.routers.tiles-stac.middlewares=rate-limit-tiles@file,compress@file"
         - "traefik.http.routers.tiles-unified.rule=Host(`tiles.lapig.iesa.ufg.br`) || Host(`tm1.lapig.iesa.ufg.br`) || Host(`tm2.lapig.iesa.ufg.br`) || Host(`tm3.lapig.iesa.ufg.br`) || Host(`tm4.lapig.iesa.ufg.br`) || Host(`tm5.lapig.iesa.ufg.br`)"
         - "traefik.http.routers.tiles-unified.tls=true"
         - "traefik.http.routers.tiles-unified.tls.certresolver=le"
@@ -395,12 +441,21 @@ services:
         reservations:
           memory: 2g
 
+volumes:
+  stac-data:
+
 secrets:
+  stac_service_token:
+    external: true
+    name: ${STAC_SECRET_NAME:-lapig_stac_service_v1}
   bdc_inpe_token:
     external: true
     name: ${BDC_INPE_SECRET_NAME:-lapig_inpe_token_20261126T201004Z}
 
 networks:
+  stac-private:
+    driver: overlay
+    internal: true
   traefik-public:
     external: true
   tiles-valkey-network:
