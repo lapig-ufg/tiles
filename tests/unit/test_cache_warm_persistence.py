@@ -941,7 +941,8 @@ def test_black_tile_with_available_scenes_remains_invalid_without_absence_marker
 
 def test_sdk_initialization_is_deferred_and_valid_cache_remains_available(warming, monkeypatch):
     from unittest.mock import Mock
-    from app.core import gee_auth
+    import importlib
+    gee_auth = importlib.import_module("app.core.gee_auth")
     from app.core.gee_admission import GoogleAdmissionError
     assert warm(warming, validate_image=True)['status'] == 'cached'
     initialize = Mock(side_effect=GoogleAdmissionError(900, 'project_restricted'))

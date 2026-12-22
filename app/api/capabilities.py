@@ -1,7 +1,7 @@
 import logging
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.utils.capabilities import get_capabilities_provider
 
@@ -10,13 +10,20 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/capabilities", tags=["Capabilities"])
 
 @router.get("/")
-async def get_capabilities():
+async def get_capabilities(request: Request, provider: Literal['stac'] | None = None,
+                           campaign_id: str | None = None):
     """
     Get all available capabilities.
     
     Returns dynamic capabilities based on vis_params stored in MongoDB.
     Includes collection metadata, available visualizations, and system limits.
     """
+    if provider == 'stac':
+        from app.modules.stac.access import authorize
+        config = await authorize(request, campaign_id)
+        return [dict(provider='stac', name=config['layer'], year=config['years'],
+                     satellite='landsat' if config['layer'] == 'landsat' else 'sentinel',
+                     period=['WET', 'DRY', 'MONTH'], visparam=config['profiles'])]
     provider = get_capabilities_provider()
     return await provider.get_capabilities()
 

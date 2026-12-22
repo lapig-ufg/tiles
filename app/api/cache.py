@@ -4,7 +4,7 @@ Combines all cache-related endpoints in a single, organized module
 """
 import asyncio
 from datetime import datetime
-from typing import Optional, Dict, Any, List
+from typing import Literal, Optional, Dict, Any, List
 
 import orjson
 from celery.result import AsyncResult
@@ -48,6 +48,7 @@ class CachePointRequest(BaseModel):
 
 class CacheCampaignRequest(BaseModel):
     """Request to cache all points in a campaign with optimizations"""
+    provider: None = None
     campaign_id: str = Field(..., description="Campaign ID to cache")
     batch_size: Optional[int] = Field(50, ge=1, le=200, description="Batch size for processing")
     use_grid: Optional[bool] = Field(True, description="Use grid-based optimization")
@@ -1274,6 +1275,8 @@ async def get_cache_recommendations():
 
 class WarmTilesRequest(BaseModel):
     """Request para pré-aquecimento de tiles via Celery workers"""
+    provider: Literal['stac'] | None = None
+    campaign_id: str | None = Field(default=None, min_length=1, max_length=200)
     tiles: List[Dict[str, Any]] = Field(..., description="Lista de tiles [{x, y, z, endpoint, params}]")
     batch_size: int = Field(50, ge=1, le=500, description="Tiles por batch")
 
@@ -1281,9 +1284,20 @@ class WarmTilesRequest(BaseModel):
 @router.post("/warm-tiles")
 async def warm_tiles(request: WarmTilesRequest):
     """Enfileira tiles para pré-aquecimento nos Celery workers."""
+    arguments = {"tiles": request.tiles, "batch_size": request.batch_size}
+    if any('provider' in t or isinstance(t.get('params'), dict) and 'provider' in t['params']
+           for t in request.tiles):
+        raise HTTPException(422, 'Informe o provedor apenas no pedido')
+    if request.provider == 'stac':
+        from app.modules.stac.access import configuration, enabled, fetch_campaign, normalize_list
+        if not enabled(request.campaign_id):
+            raise HTTPException(403, 'Campanha STAC não habilitada')
+        config = configuration(await fetch_campaign(request.campaign_id))
+        arguments.update(tiles=normalize_list(config, request.tiles), provider='stac',
+                         tvi_campaign_id=request.campaign_id)
     try:
         result = cache_warm_from_tiles_json.apply_async(
-            kwargs={"tiles": request.tiles, "batch_size": request.batch_size},
+            kwargs=arguments,
             queue="high_priority",
         )
         return {

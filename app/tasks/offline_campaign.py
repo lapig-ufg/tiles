@@ -1,3 +1,4 @@
+import math
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import contextmanager
@@ -133,13 +134,22 @@ def process_window(store, job, token, generate, limit=None, bdc_generate=None):
             store.mark_stale(job, token)
             break
         try:
-            shared = store.items.find_one({'run_id': job['run_id'], 'key': item['key'], 'state': 'completed'}, {'_id': 1})
-            result = generate(**item['params'], validate_image=True,
-                              force=job['mode'] == 'regenerate' and not shared)
+            if job['config'].get('source') == 'stac':
+                from app.modules.stac.access import warm
+                params = dict(item['params'])
+                if params.pop('source') != 'stac':
+                    raise ValueError('Origem inválida')
+                result = warm(store.db, job['_id'], job['run_id'], params)
+            else:
+                shared = store.items.find_one({'run_id': job['run_id'], 'key': item['key'], 'state': 'completed'}, {'_id': 1})
+                result = generate(**item['params'], validate_image=True,
+                                  force=job['mode'] == 'regenerate' and not shared)
         except Exception as exc:
             result = {'status': 'failed', 'reason': type(exc).__name__,
                       'retry_after': getattr(exc, 'retry_after', 0)}
         if not store.complete_item(job, token, item, result):
+            break
+        if job['config'].get('source') == 'stac' and result.get('status') == 'deferred':
             break
     return store.finish(job, token)
 
@@ -162,7 +172,11 @@ def run_offline_campaign(campaign_id):
             return {'status': 'busy'}
         job = store.jobs.find_one({'_id': campaign_id})
         try:
-            if job.get('dispatch_policy') != 'point-year-v1' or store.configuration_changed(job, check_points=False):
+            from app.modules.stac.access import enabled
+            if job['config'].get('source') == 'stac' and not enabled(campaign_id):
+                store.jobs.update_one({'_id': campaign_id, 'lease_token': token},
+                                      {'$set': {'status': 'blocked', 'error': 'Campanha STAC desativada'}})
+            elif job.get('dispatch_policy') != 'point-year-v1' or store.configuration_changed(job, check_points=False):
                 store.jobs.update_one({'_id': campaign_id, 'lease_token': token}, {'$set': {'status': 'stale'}})
             elif job['status'] == 'preparing':
                 store.prepare(job, token)
@@ -178,14 +192,21 @@ def run_offline_campaign(campaign_id):
         if status['status'] in ACTIVE:
             is_bdc = status.get('config', {}).get('source') == 'bdc'
             ready = job['status'] == 'preparing' or (is_bdc and store.has_ready_item(status))
-            enqueue_offline_campaign(status, countdown=0 if ready else 5)
+            delay = 0 if ready else 5
+            resume = status.get('stac_not_before')
+            if resume:
+                remaining = (resume.replace(tzinfo=timezone.utc) - datetime.now(timezone.utc)).total_seconds()
+                delay = max(delay, math.ceil(remaining))
+            enqueue_offline_campaign(status, countdown=delay)
         return {'status': status['status'], 'total': status.get('total', 0)}
 
 
 @celery_app.task(queue='low_priority')
 def recover_offline_campaigns():
     with campaign_store() as store:
-        jobs = store.jobs.find({'status': {'$in': ACTIVE}, 'lease_until': {'$lte': datetime.now(timezone.utc)}},
+        now = datetime.now(timezone.utc)
+        jobs = store.jobs.find({'status': {'$in': ACTIVE}, 'lease_until': {'$lte': now},
+                                '$nor': [{'stac_not_before': {'$gt': now}}]},
                                {'_id': 1, 'config.source': 1}).sort('updated_at', 1).limit(20)
         for job in jobs:
             enqueue_offline_campaign(job)

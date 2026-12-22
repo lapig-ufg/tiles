@@ -7,7 +7,7 @@ from datetime import datetime
 from app.cache.keys import build_tile_cache_keys
 
 
-def campaign_config(campaign, width=512, height=512):
+def campaign_config(campaign, width=512, height=512, provider=None, *, stac_year=None, stac_month=None):
     layer = {'landsat': 'landsat', 'sentinel-2': 's2_harmonized'}.get(campaign.get('imageType'))
     if campaign.get('imageType') == 'cbers' and campaign.get('imagerySource') == 'bdc':
         layer = 'cbers'
@@ -47,6 +47,24 @@ def campaign_config(campaign, width=512, height=512):
             'visualizations': [default], 'periods': ['WET', 'DRY'],
             'zooms': [zoom],
             'width': width, 'height': height, 'buffer': 2, 'version': 2, 'policy': 'configured-default-v2'}
+    if campaign.get('imagerySource') == 'stac' and provider != 'stac':
+        raise ValueError('A campanha requer o provedor STAC')
+    if provider == 'stac':
+        if campaign.get('imagerySource') not in (None, '', 'gee', 'stac') or (layer == 's2_harmonized' and first < 2017):
+            raise ValueError('Campanha incompatível com o provedor STAC')
+        if campaign.get('imagerySource') == 'stac':
+            mode = campaign.get('stacVisualization', 'original')
+            if mode not in ('original', 'calibrated'):
+                raise ValueError('Visualização STAC inválida')
+            config['stac_mode'] = mode
+        config.update(source='stac', renderer_revision='stac-best-v2' if layer == 'landsat' else 'stac-v1')
+    if 'stac_mode' in config:
+        config.update(policy='stac-progressive-v1', buffer=0, periods=['DRY', 'WET'])
+    if stac_year is not None or stac_month is not None:
+        if ('stac_mode' not in config or type(stac_month) is not int or not 1 <= stac_month <= 12
+                or type(stac_year) is not int or stac_year not in config['years']):
+            raise ValueError('A cobertura mensal requer ano e mês válidos de uma campanha STAC')
+        config.update(years=[stac_year], periods=['MONTH'], stac_month=stac_month)
     if bdc:
         from app.modules.bdc.offline_tiles import renderer_revision
         config.update(source='bdc', bdc=bdc, renderer_revision=renderer_revision())
@@ -118,18 +136,47 @@ def viewport_tiles(lat, lon, zooms, width, height, buffer=2):
                     yield {'x': x, 'y': y, 'z': z}
 
 
+def stac_viewport(point, config):
+    z, = config['zooms']
+    n = 2 ** z
+    lon, lat = point['lon'], point['lat']
+    if (type(lon) not in (int, float) or type(lat) not in (int, float)
+            or not (-180 <= lon < 180 and abs(lat) <= 85.05112877)):
+        raise ValueError('Ponto fora do limite do Web Mercator')
+    px = (lon + 180) / 360 * n * 256
+    py = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n * 256
+    cx, cy = math.floor(px / 256), math.floor(py / 256)
+
+    def visible(pixel, size, center):
+        # O Leaflet arredonda a origem e exclui o limite superior da janela.
+        origin = math.floor(pixel - size / 2 + 0.5)
+        return range(max(0, center - 2, origin // 256),
+                     min(n, center + 3, math.ceil((origin + size) / 256)))
+
+    tiles = []
+    for x in visible(px, config['width'], cx):
+        for y in visible(py, config['height'], cy):
+            ring = max(abs(x - cx), abs(y - cy))
+            distance = (256 * x + 128 - px) ** 2 + (256 * y + 128 - py) ** 2
+            tiles.append((ring, distance, y, x))
+    for _, _, y, x in sorted(tiles):
+        yield {'x': x, 'y': y, 'z': z}
+
+
 def manifest_for_point(point, config, start=0):
-    if config.get('source') != 'bdc':
+    if config.get('source') not in ('bdc', 'stac'):
         from app.services.tile import tile2goehashBBOX
 
     combinations = len(config['years']) * len(config['periods']) * len(config['visualizations'])
     point_digest = fingerprint([type(point['_id']).__name__, str(point['_id']), point['lat'], point['lon']])
-    for tile_index, tile in enumerate(viewport_tiles(point['lat'], point['lon'], config['zooms'],
-                                      config['width'], config['height'], config['buffer'])):
+    progressive = config.get('policy') == 'stac-progressive-v1'
+    tiles = stac_viewport(point, config) if progressive else viewport_tiles(
+        point['lat'], point['lon'], config['zooms'], config['width'], config['height'], config['buffer'])
+    for tile_index, tile in enumerate(tiles):
         if (tile_index + 1) * combinations <= start:
             continue
         geohash = None
-        if config.get('source') != 'bdc':
+        if config.get('source') not in ('bdc', 'stac'):
             geohash, _ = tile2goehashBBOX(tile['x'], tile['y'], tile['z'])
         index = tile_index * combinations
         for year in reversed(config['years']):
@@ -145,7 +192,16 @@ def manifest_for_point(point, config, start=0):
                                'point_fingerprint': point_digest, 'params': params, 'key': key}
                         continue
                     params = dict(tile, layer=config['layer'], year=year, period=period,
-                                  month=1, visparam=visparam, composite_mode='BEST_IMAGE')
-                    key = build_tile_cache_keys(**params, geohash=geohash).png
-                    yield {'point_id': str(point['_id']), 'point_ref': point['_id'],
-                           'point_fingerprint': point_digest, 'params': params, 'key': key}
+                                  month=config.get('stac_month', 1), visparam=visparam, composite_mode='BEST_IMAGE')
+                    if config.get('source') == 'stac':
+                        params['source'] = 'stac'
+                        if 'stac_mode' in config:
+                            params['stac_mode'] = config['stac_mode']
+                        key = 'stac:' + fingerprint([params, config['renderer_revision']])
+                    else:
+                        key = build_tile_cache_keys(**params, geohash=geohash).png
+                    item = {'point_id': str(point['_id']), 'point_ref': point['_id'],
+                            'point_fingerprint': point_digest, 'params': params, 'key': key}
+                    if progressive:
+                        item.update(time_rank=(index - 1) % combinations, tile_rank=tile_index)
+                    yield item

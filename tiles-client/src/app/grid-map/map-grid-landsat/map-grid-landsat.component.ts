@@ -1,3 +1,4 @@
+import {GridSource} from '../grid-source';
 import {AfterViewInit, Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren} from '@angular/core';
 import Map from 'ol/Map';
 import View from 'ol/View';
@@ -54,7 +55,8 @@ export class MapGridLandsatComponent implements OnInit, AfterViewInit, OnDestroy
     public landsatMaps: (PeriodMapItem | MonthMapItem)[] = [];
     private centerCoordinates = fromLonLat([-57.149819, -21.329828]);
     private mapsInstances: { id: string, map: Map, source: XYZ }[] = [];
-    private readonly tileRequests = new TileRequestQueue();
+    private tileRequests = new TileRequestQueue();
+    readonly source = new GridSource('landsat', () => this.changeSource());
     private markerLayersByMapId: { [mapId: string]: VectorLayer<any> } = {};
     private viewListenerKeys: { mapId: string, keys: EventsKey[] }[] = [];
     @ViewChildren('mapContainer') private mapContainers!: QueryList<ElementRef<HTMLElement>>;
@@ -88,8 +90,31 @@ export class MapGridLandsatComponent implements OnInit, AfterViewInit, OnDestroy
     constructor(public pointService: PointService) {
     }
 
+    private changeSource(): void {
+        this.mapVisibility.reset();
+        this.disposeAllMaps();
+        this.mapDefinitions.clear();
+        this.landsatMaps = [];
+        const config = this.source.active;
+        if (this.source.stac && !config) return;
+        const defaults = CAPABILITIES.collections.find(c => c.name === 'landsat')!;
+        this.tileRequests = new TileRequestQueue(config ? 2 : 8, () => {
+            if (config && this.source.active === config) this.source.message = 'Cobertura parcial. Há imagens indisponíveis nesta grade.';
+        });
+        const years = config?.years ?? defaults.year;
+        this.landsatYears = ['Todos', ...years];
+        this.landsatVisParams = [...(config?.profiles ?? defaults.visparam)];
+        this.selectedLandsatYear = years[years.length - 1];
+        this.selectedLandsatVisParam = config?.profile ?? defaults.visparam[0];
+        this.selectedLandsatPeriod = config ? 'DRY' : 'WET';
+        this.zoom = config?.zoom ?? 13;
+        this.selectedYearType = 'TRADITIONAL';
+        if (config?.point) this.pointService.setPoint(config.point);
+        this.createMaps('landsat', this.selectedLandsatPeriod, this.selectedLandsatVisParam);
+    }
+
     ngOnInit(): void {
-        this.initializeMaps();
+        if (!this.source.stac) this.initializeMaps();
         this.pointService.point$
             .pipe(takeUntil(this.destroy$))
             .subscribe(point => {
@@ -97,7 +122,8 @@ export class MapGridLandsatComponent implements OnInit, AfterViewInit, OnDestroy
                     this.updateCenterCoordinates([point.lon!, point.lat!]);
                 }
             });
-        this.pointService.setPoint({lat: -21.329828, lon: -57.149819});
+        if (this.source.stac) void this.source.connect();
+        else this.pointService.setPoint({lat: -21.329828, lon: -57.149819});
         const landsatCapabilities = CAPABILITIES.collections.find(c => c.name === 'landsat');
         if (landsatCapabilities) {
             this.landsatYears = [...landsatCapabilities.year];
@@ -123,6 +149,7 @@ export class MapGridLandsatComponent implements OnInit, AfterViewInit, OnDestroy
     }
 
     ngOnDestroy(): void {
+        this.source.destroy();
         this.destroy$.next();
         this.destroy$.complete();
         this.mapVisibility.destroy();
@@ -196,7 +223,8 @@ export class MapGridLandsatComponent implements OnInit, AfterViewInit, OnDestroy
         const capabilities = CAPABILITIES.collections.find(c => c.name === 'landsat');
 
         if (capabilities) {
-            for (let year of capabilities.year) {
+            if (this.source.stac && !this.source.active) return;
+            for (let year of this.source.active?.years ?? capabilities.year) {
                 if (this.selectedYearType === 'PRODES-YEAR') {
                      if (this.selectedLandsatYear != 'Todos' && year !== Number(this.selectedLandsatYear)) {
                         continue;
@@ -278,10 +306,10 @@ private loadProdesYearMaps(type: 'landsat', year: number, visparam: string, star
 
     private createMap(definition: MapDefinition, target: HTMLElement): void {
         const {id: mapId, period, year, visparam, month} = definition;
-        const url = `https://tm{1-5}.lapig.iesa.ufg.br/api/layers/landsat/{x}/{y}/{z}?period=${period}&year=${year}&visparam=${visparam}${period === 'MONTH' ? `&month=${month}` : ''}`;
+        const url = this.source.tileUrl(`https://tm{1-5}.lapig.iesa.ufg.br/api/layers/landsat/{x}/{y}/{z}?period=${period}&year=${year}&visparam=${encodeURIComponent(visparam)}${period === 'MONTH' ? `&month=${month}` : ''}`);
         const source = new XYZ({
             url,
-            tileLoadFunction: (tile, src) => this.tileRequests.load(source, tile, src),
+            tileLoadFunction: (tile, src) => this.tileRequests.load(source, tile, src, this.source.active?.mode),
             attributions: `${period === 'MONTH' ? `Month ${month}` : period} - ${year}`,
             attributionsCollapsible: false,
         });

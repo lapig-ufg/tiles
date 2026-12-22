@@ -1,4 +1,11 @@
 [default]
+STAC_ENABLED = false
+STAC_CAMPAIGNS = []
+STAC_PROFILES = []
+STAC_LANDSAT_SOURCE = "microsoft"
+STAC_SENTINEL_SOURCE = "microsoft"
+STAC_AWS_FALLBACK = false
+STAC_BLOCK_CACHE_MIB = 128
 GEE_SERVICE_ACCOUNT_FILE='/app/.service-accounts/gee.json'
 LIFESPAN_URL = 24  # Aumentado para 24 horas
 

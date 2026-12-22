@@ -529,3 +529,51 @@ def test_point_counts_persist_with_bounded_freshness(store):
     summary = store.jobs.find_one({'_id': 'test'})['progress_summary']
     assert summary['points']['pending'] == 1
     assert summary['valid_until'] <= time.time() + 30
+
+
+@pytest.mark.parametrize('lat,lon,x,y,top', [
+    (-16.63441785201875, -49.3486350261297, 2973, 4479, 4478),
+    (-16.723127208376003, -49.46756371032616, 2970, 4482, 4480),
+])
+def test_stac_visible_grid_and_resume(store, lat, lon, x, y, top):
+    from app.cache.campaign_manifest import manifest_for_point
+    store.db.campaign.update_one({}, {'$set': {'imagerySource': 'stac', 'zoomLevel': 13}})
+    job = store.start('test', width=1344, height=600, provider='stac', stac_year=2020, stac_month=8)
+    point = dict(_id='p', lat=lat, lon=lon)
+    items = list(manifest_for_point(point, job['config']))
+    assert items[5:] == list(manifest_for_point(point, job['config'], start=5))
+    coords = [(i['params']['x'], i['params']['y']) for i in items]
+    assert coords[0] == (x, y)
+    assert set(coords) == {(a, b) for a in range(x-2, x+3) for b in range(top, top+4)}
+    assert [i['tile_rank'] for i in items] == list(range(20))
+    assert all(i['params']['month'] == 8 and i['params']['period'] == 'MONTH' for i in items)
+    assert not store.configuration_changed(job)
+
+
+def test_stac_priority_and_provider_pause(store):
+    store.db.campaign.update_one({}, {'$set': {'imagerySource': 'stac', 'initialYear': 2019}})
+    store.db.points.update_one({}, {'$set': {'index': 1}})
+    store.db.points.insert_one(dict(_id='a', campaign='test', lat=-17, lon=-48, index=2))
+    job = store.start('test', provider='stac')
+    token = store.claim('test')
+    while job['status'] == 'preparing':
+        store.prepare(job, token, limit=5)
+        job = store.jobs.find_one({})
+    first = store.next_item(job, token)
+    store.complete_item(job, token, first, dict(status='deferred', reason='stac_busy', retry_after=60))
+    store.release('test', token)
+    assert store.claim('test') is None
+    assert store.items.find_one({'_id': first['_id']})['attempts'] == 0
+    past = datetime.now(timezone.utc) - timedelta(seconds=1)
+    store.jobs.update_one({}, {'$set': {'stac_not_before': past}})
+    store.items.update_one({'_id': first['_id']}, {'$set': {'next_retry': past}})
+    token = store.claim('test')
+    for year in (2020, 2019):
+        for period in ('DRY', 'WET'):
+            for point in ('p', 'a'):
+                for rank in range(9):
+                    item = store.next_item(job, token)
+                    assert (item['params']['year'], item['params']['period']) == (year, period)
+                    assert (item['point_id'], item['tile_rank']) == (point, rank)
+                    store.complete_item(job, token, item, dict(status='cached', expires_at=time.time()+600))
+    assert store.next_item(job, token) is None

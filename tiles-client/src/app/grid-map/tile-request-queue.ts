@@ -10,6 +10,7 @@ interface TileRequest {
     started: boolean;
     attempts: number;
     createdAt: number;
+    mode?: 'original' | 'calibrated';
     objectUrl?: string;
     cleanupImage?: () => void;
 }
@@ -21,11 +22,11 @@ export class TileRequestQueue {
     private blockedUntil = 0;
     private wakeup?: ReturnType<typeof setTimeout>;
 
-    constructor(private readonly concurrency: number = 8) {}
+    constructor(private readonly concurrency: number = 8, private readonly unavailable?: () => void) {}
 
-    load(owner: object, tile: Tile, url: string): void {
+    load(owner: object, tile: Tile, url: string, mode?: TileRequest['mode']): void {
         const request: TileRequest = {
-            owner, tile: tile as ImageTile, url,
+            owner, tile: tile as ImageTile, url, mode,
             controller: new AbortController(), started: false, attempts: 0, createdAt: Date.now(),
         };
         this.requests.add(request);
@@ -50,7 +51,7 @@ export class TileRequestQueue {
         clearTimeout(this.wakeup);
         this.wakeup = undefined;
         if (this.pending.length && this.blockedUntil > Date.now()) {
-            this.wakeup = setTimeout(() => this.drain(), this.blockedUntil - Date.now());
+            this.wakeup = setTimeout(() => this.drain(), Math.min(2147483647, this.blockedUntil - Date.now()));
             return;
         }
         while (this.running < this.concurrency && this.pending.length) {
@@ -67,7 +68,11 @@ export class TileRequestQueue {
         try {
             const response = await fetch(request.url, {
                 signal: request.controller.signal,
-                credentials: 'omit',
+                credentials: request.mode ? 'same-origin' : 'omit',
+                ...(request.mode ? {
+                    redirect: 'error' as const,
+                    headers: {'X-STAC-Source': 'microsoft', 'X-STAC-Visualization': request.mode}
+                } : {}),
             });
             if (request.controller.signal.aborted || !response.ok) {
                 await response.body?.cancel();
@@ -76,12 +81,21 @@ export class TileRequestQueue {
                 if (retry) return;
                 throw new Error(`Tile HTTP ${response.status}`);
             }
+            if (request.mode && (response.headers.get('X-Tile-Provider') !== 'stac' ||
+                response.headers.get('X-STAC-Source') !== 'microsoft' ||
+                response.headers.get('X-STAC-Visualization') !== request.mode)) {
+                await response.body?.cancel();
+                throw new Error('Origem STAC divergente');
+            }
             const blob = await response.blob();
             if (request.controller.signal.aborted) return;
             request.objectUrl = URL.createObjectURL(blob);
             await this.decodeImage(request);
         } catch {
-            if (!request.controller.signal.aborted) this.finishTile(request, TileState.ERROR);
+            if (!request.controller.signal.aborted) {
+                if (request.mode) this.unavailable?.();
+                this.finishTile(request, TileState.ERROR);
+            }
         } finally {
             request.cleanupImage?.();
             this.revokeObjectUrl(request);
@@ -105,7 +119,10 @@ export class TileRequestQueue {
             ? Number(header) * 1000 : Date.parse(header) - now;
         if (!Number.isFinite(milliseconds) || milliseconds < 0) return false;
         const delay = Math.max(milliseconds, 500 * 2 ** (request.attempts - 1)) + Math.random() * 250;
-        if (delay > 30000) return false;
+        if (delay > 30000) {
+            if (request.mode) this.blockedUntil = Math.max(this.blockedUntil, now + delay);
+            return false;
+        }
         this.blockedUntil = Math.max(this.blockedUntil, now + delay);
         return request.attempts < 3 && now + delay - request.createdAt <= 60000;
     }

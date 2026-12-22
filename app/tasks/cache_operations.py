@@ -723,7 +723,7 @@ def _cached_warm_url(redis_client, candidates):
 @celery_app.task(bind=True, max_retries=1, queue='high_priority')
 def cache_warm_from_tiles_json(self, tiles: List[Dict[str, Any]],
                                 batch_size: int = 50,
-                                tvi_campaign_id: Optional[str] = None) -> Dict[str, Any]:
+                                tvi_campaign_id: Optional[str] = None, provider=None) -> Dict[str, Any]:
     """
     Enfileira tiles para pré-aquecimento via Celery workers.
 
@@ -737,8 +737,16 @@ def cache_warm_from_tiles_json(self, tiles: List[Dict[str, Any]],
         raise ValueError("batch_size deve ser um inteiro positivo")
     import orjson
 
+    if provider not in (None, 'stac'):
+        raise ValueError('Provedor inválido')
     seen, unique = set(), []
     for tile in tiles:
+        if provider == 'stac':
+            serialized = orjson.dumps(tile, option=orjson.OPT_SORT_KEYS)
+            if serialized not in seen:
+                seen.add(serialized)
+                unique.append(serialized)
+            continue
         params = tile.get('params', {})
         arguments = dict(
             x=tile['x'], y=tile['y'], z=tile['z'], layer=tile.get('endpoint', 'landsat'),
@@ -763,6 +771,8 @@ def cache_warm_from_tiles_json(self, tiles: List[Dict[str, Any]],
                     'scheduled': 0, 'batch_size': batch_size, 'campaign': tvi_campaign_id,
                     'cached': 0, 'already_cached': 0, 'failed': 0, 'errors': [],
                 }
+                if provider == 'stac':
+                    state.update(provider='stac', no_data=0)
                 lease.ensure_owned()
                 with redis_client.pipeline(transaction=True) as pipeline:
                     pipeline.set(state_key, orjson.dumps(state), ex=7 * 86400)
@@ -794,8 +804,48 @@ def _warm_job_keys(job_id):
 def _warm_summary(state):
     summary = {key: state[key] for key in
                ('status', 'total_tiles', 'processed', 'cached', 'already_cached', 'failed', 'errors')}
+    if state.get('provider') == 'stac':
+        summary.update(provider='stac', no_data=state['no_data'])
     summary['errors_truncated'] = state['failed'] > len(state['errors'])
     return summary
+
+
+@celery_app.task(bind=True, max_retries=None, queue='low_priority')
+def cache_warm_stac(self, campaign_id, run_id, params, failures=0):
+    from app.modules.stac.access import warm
+    from app.tasks.offline_campaign import campaign_store
+
+    from celery.exceptions import Retry
+    from redis import Redis
+    from app.modules.stac.service import update_schedule
+
+    def schedule(delay=0):
+        if run_id is None and self.request.id:
+            url = settings.get('STAC_REDIS_URL') or settings.get('REDIS_URL', 'redis://valkey:6379')
+            with Redis.from_url(url, socket_connect_timeout=3, socket_timeout=3) as redis:
+                return update_schedule(redis, campaign_id, params, self.request.id, math.ceil(delay))
+        return True
+
+    if not schedule(1):
+        return {'status': 'superseded'}
+    try:
+        with campaign_store() as store:
+            result = warm(store.db, campaign_id, run_id, params)
+        if result['status'] == 'deferred':
+            delay = max(5, result['retry_after'])
+            schedule(delay)
+            raise self.retry(countdown=delay)
+        if result['status'] == 'failed' and result['reason'] != 'stac_disabled' and failures < 3:
+            delay = max(30 * 2**failures, result.get('retry_after', 0))
+            schedule(delay)
+            raise self.retry(args=(campaign_id, run_id, params, failures + 1), countdown=delay)
+    except Retry:
+        raise
+    except Exception:
+        schedule()
+        raise
+    schedule()
+    return result
 
 
 def _publish_warm_window(job_id):
@@ -822,9 +872,13 @@ def _publish_warm_window(job_id):
             serialized = redis_client.lrange(tiles_key, offset, end - 1)
             if len(serialized) != end - offset:
                 raise RuntimeError('Janela de pré-cache incompleta')
-            tasks = [cache_warm_tile.si(**orjson.loads(tile),
-                                       tvi_campaign_id=state['campaign'], continue_on_error=True)
-                     for tile in serialized]
+            if state.get('provider') == 'stac':
+                tasks = [cache_warm_stac.si(state['campaign'], job_id, orjson.loads(tile))
+                         for tile in serialized]
+            else:
+                tasks = [cache_warm_tile.si(**orjson.loads(tile),
+                                            tvi_campaign_id=state['campaign'], continue_on_error=True)
+                         for tile in serialized]
             callback = celery_app.signature(cache_warm_batch_finished.name, args=(job_id, offset))
             lease.ensure_owned()
             chord(group(tasks, app=celery_app), callback, app=celery_app).apply_async(retry=False)
@@ -853,7 +907,9 @@ def cache_warm_batch_finished(self, results, job_id, offset):
                         raise RuntimeError('Resultado de janela incompleto')
                     for result in results:
                         outcome = result.get('status') if isinstance(result, dict) else None
-                        if outcome in {'cached', 'already_cached'}:
+                        if outcome == 'no_data' and state.get('provider') == 'stac':
+                            state['no_data'] += 1
+                        elif outcome in {'cached', 'already_cached'}:
                             state[outcome] += 1
                         else:
                             state['failed'] += 1
@@ -1034,3 +1090,29 @@ def _get_region_tiles(center_lat: float, center_lon: float,
                 tiles.append({"x": x, "y": y, "z": zoom})
     
     return tiles
+
+
+@celery_app.task(bind=True, max_retries=None, queue='low_priority', ignore_result=True)
+def prepare_stac_region(self, campaign_id, ids, signature, deadline):
+    from fastapi import HTTPException
+    from pymongo import MongoClient
+    from app.modules.stac import regional
+    from app.modules.stac.errors import Deferred
+
+    if time.time() >= deadline:
+        return 'expired'
+    try:
+        with MongoClient(settings.get('MONGODB_URL', 'mongodb://localhost:27017'),
+                         serverSelectionTimeoutMS=5000, socketTimeoutMS=15000) as client, regional.coordinator() as redis:
+            state = regional.advance(client[settings.get('MONGODB_DB', 'tvi')], redis,
+                                     campaign_id, ids, signature, deadline)
+            if state != 'more':
+                return state
+            delay = 1
+    except HTTPException:
+        return 'disabled'
+    except Deferred as exc:
+        delay = max(1, exc.retry_after)
+    if time.time() + delay >= deadline:
+        return 'expired'
+    raise self.retry(countdown=delay)

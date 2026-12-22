@@ -20,6 +20,7 @@ from typing import Dict, Any, Literal
 
 import ee
 from fastapi import APIRouter, HTTPException, Request
+from app.modules.stac.regional import GridSelection, InspectionHint
 from fastapi.responses import Response, StreamingResponse
 from PIL import Image
 
@@ -578,7 +579,12 @@ async def s2_harmonized(x: int, y: int, z: int,
                         period: Literal["WET", "DRY", "MONTH"] = "WET",
                         year: int = datetime.now().year,
                         month: int = datetime.now().month,
-                        visparam: str = "tvi-red"):
+                        visparam: str = "tvi-red",
+                        provider: Literal["stac"] | None = None, campaign_id: str | None = None):
+    if provider == "stac":
+        from app.modules.stac.access import tile_response
+        return await tile_response(request, campaign_id, layer='s2_harmonized', x=x, y=y, z=z,
+                                   period=period, year=year, month=month, visparam=visparam)
     try:
         return await _serve_tile("s2_harmonized", x, y, z,
                                  period, year, month,
@@ -599,7 +605,12 @@ async def landsat(x: int, y: int, z: int,
                   year: int = datetime.now().year,
                   month: int = datetime.now().month,
                   visparam: str = "landsat-tvi-false",
-                  compositeMode: Literal["MOSAIC", "BEST_IMAGE"] = "BEST_IMAGE"):
+                  compositeMode: Literal["MOSAIC", "BEST_IMAGE"] = "BEST_IMAGE",
+                  provider: Literal["stac"] | None = None, campaign_id: str | None = None):
+    if provider == "stac":
+        from app.modules.stac.access import tile_response
+        return await tile_response(request, campaign_id, layer='landsat', x=x, y=y, z=z, period=period,
+                                   year=year, month=month, visparam=visparam, composite_mode=compositeMode)
     err = validate_landsat_request(year, visparam, compositeMode)
     if err is not None:
         logger.info(
@@ -622,3 +633,51 @@ async def landsat(x: int, y: int, z: int,
         logger.exception(f"Erro inesperado no tile landsat/{x}/{y}/{z}")
         return tile_error_response.from_exception(exc)
 
+
+
+@router.post('/stac/inspection', status_code=202)
+async def prepare_inspection(request: Request, hint: InspectionHint):
+    from starlette.concurrency import run_in_threadpool
+    from app.modules.stac import access, regional
+
+    access.require_service(request.headers.get('Authorization', ''), hint.campaign_id)
+    config = regional.eligible(await access.fetch_campaign(hint.campaign_id))
+    try:
+        queued = await run_in_threadpool(regional.enqueue, hint, config)
+    except access.SERVICE_ERRORS:
+        raise HTTPException(503, 'Fila regional indisponível') from None
+    return {'queued': queued}
+
+
+@router.post('/stac/grid')
+async def grid_selection(request: Request, selection: GridSelection):
+    from starlette.concurrency import run_in_threadpool
+    from app.core.mongodb import get_points_collection
+    from app.modules.stac import access, regional
+
+    config = await access.authorize(request, selection.campaign_id)
+    if 'stac_mode' not in config or config['layer'] != selection.layer:
+        raise HTTPException(409, 'Campanha incompatível com a grade STAC')
+    profile = config['visualizations'][0]
+    if profile not in config['profiles']:
+        raise HTTPException(403, 'Perfil padrão indisponível')
+    result = dict(campaign=selection.campaign_id, mode=config['stac_mode'], years=config['years'],
+                  profiles=config['profiles'], profile=profile, zoom=config['zooms'][0])
+    if selection.point_id:
+        points = await get_points_collection()
+        point = await points.find_one({'_id': selection.point_id, 'campaign': selection.campaign_id,
+                                       'pointMutationLock': {'$exists': False}}, {'lat': 1, 'lon': 1})
+        if not point:
+            raise HTTPException(404, 'Ponto indisponível na campanha')
+        try:
+            next(regional.stac_viewport(point, config))
+        except (ValueError, KeyError, StopIteration):
+            raise HTTPException(422, 'Coordenadas inválidas') from None
+        result['point'] = {'lat': point['lat'], 'lon': point['lon']}
+        hint = InspectionHint(campaign_id=selection.campaign_id, point_ids=[selection.point_id])
+        try:
+            queued = await run_in_threadpool(regional.enqueue, hint, config)
+            result['preparation'] = 'queued' if queued else 'recent'
+        except access.SERVICE_ERRORS:
+            result['preparation'] = 'unavailable'
+    return result

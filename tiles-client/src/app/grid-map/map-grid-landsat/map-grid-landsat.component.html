@@ -1,3 +1,4 @@
+<app-grid-source [source]="source"></app-grid-source>
 <h5 *ngIf="lat !== null && lon !== null" class="text-center m-5">Latitude: {{ lat | number }}, Longitude: {{ lon | number }}</h5>
 <ng-container class="w-5" *ngIf="pointInfo$ | async as pointInfo">
     <p-panel header="Point Info" [toggleable]="true" [collapsed]="true">
@@ -19,7 +20,7 @@
         </div>
     </p-panel>
 </ng-container>
-<div class="flex justify-content-evenly">
+<div *ngIf="!source.stac || source.active" class="flex justify-content-evenly">
     <span class="flex flex-column align-items-center">
         <label for="period-type-land">Period Type</label>
         <p-selectButton
@@ -30,7 +31,7 @@
             (onChange)="updateLandsatMaps()"
         ></p-selectButton>
     </span>
-    <span class="flex flex-column align-items-center">
+    <span *ngIf="!source.stac" class="flex flex-column align-items-center">
         <label for="year-type">Year Type</label>
         <p-selectButton
             id="year-type"
@@ -77,5 +78,5 @@
         <div #mapContainer [id]="map.id" class="map-container"></div>
     </div>
 </div>
-<app-landsat-timeseries *ngIf="lat !== null && lon !== null" [lat]="lat" [lon]="lon"></app-landsat-timeseries>
-<app-landsat-ndwi-timeseries *ngIf="lat !== null && lon !== null" [lat]="lat" [lon]="lon"></app-landsat-ndwi-timeseries>
+<app-landsat-timeseries *ngIf="!source.stac && lat !== null && lon !== null" [lat]="lat" [lon]="lon"></app-landsat-timeseries>
+<app-landsat-ndwi-timeseries *ngIf="!source.stac && lat !== null && lon !== null" [lat]="lat" [lon]="lon"></app-landsat-ndwi-timeseries>

@@ -72,7 +72,8 @@ def _s3_key(key):
 
 
 class SyncTileCache:
-    def __init__(self):
+    def __init__(self, *, redis_url=None):
+        self.redis_url = redis_url
         self.max_tile_bytes = int(settings.get('CACHE_MAX_TILE_BYTES', 8 * 1024 * 1024))
         self.io_timeout = float(settings.get('CACHE_IO_TIMEOUT', 15))
         self.lock_wait = float(settings.get('CACHE_LOCK_WAIT_TIMEOUT', 30))
@@ -85,7 +86,7 @@ class SyncTileCache:
     def __enter__(self):
         try:
             self.redis = redis.Redis.from_url(
-                settings.get('REDIS_URL', 'redis://valkey:6379'), decode_responses=False,
+                self.redis_url or settings.get('REDIS_URL', 'redis://valkey:6379'), decode_responses=False,
                 socket_connect_timeout=min(3, self.io_timeout),
                 socket_timeout=min(3, self.io_timeout), retry_on_timeout=False,
             )

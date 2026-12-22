@@ -1,3 +1,4 @@
+import {GridSourceComponent} from './grid-source';
 import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MapGridRoutingModule } from './map-grid-routing.module';
@@ -26,6 +27,7 @@ import {ScreenStateModule} from "../screen-state/screen-state.module";
 PlotlyModule.plotlyjs = PlotlyJS;
 @NgModule({
     imports: [
+        GridSourceComponent,
         CommonModule,
         MapGridRoutingModule,
         CardModule,

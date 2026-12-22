@@ -1,6 +1,7 @@
+<app-grid-source [source]="source"></app-grid-source>
 <h4 *ngIf="lat !== null && lon !== null" class="text-center card">Latitude: {{ lat | number }}, Longitude: {{ lon | number }}</h4>
 
-<div class="flex justify-content-evenly">
+<div *ngIf="!source.stac || source.active" class="flex justify-content-evenly">
     <span class="flex flex-column align-items-center">
         <label for="period-type-sant">Period Type</label>
         <p-selectButton
@@ -55,5 +56,5 @@
         <div #mapContainer [id]="map.id" class="map-container"></div>
     </div>
 </div>
-<app-sentinel-timeseries *ngIf="lat !== null && lon !== null" [lat]="lat" [lon]="lon"></app-sentinel-timeseries>
-<app-sentinel-ndwi-timeseries *ngIf="lat !== null && lon !== null" [lat]="lat" [lon]="lon"></app-sentinel-ndwi-timeseries>
+<app-sentinel-timeseries *ngIf="!source.stac && lat !== null && lon !== null" [lat]="lat" [lon]="lon"></app-sentinel-timeseries>
+<app-sentinel-ndwi-timeseries *ngIf="!source.stac && lat !== null && lon !== null" [lat]="lat" [lon]="lon"></app-sentinel-ndwi-timeseries>

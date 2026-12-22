@@ -15,6 +15,7 @@ ACTIVE = ('preparing', 'running')
 STATES = ('pending', 'processing', 'completed', 'retry_wait', 'blocked', 'no_data')
 LEASE_SECONDS = 1200
 MAX_ATTEMPTS = 5
+STAC_ORDER = [('time_rank', 1), ('point_order', 1), ('point_id', 1), ('tile_rank', 1), ('_id', 1)]
 
 
 def failure_state(reason, attempts, retry_after=0, *, validation_code=None):
@@ -30,6 +31,10 @@ def failure_state(reason, attempts, retry_after=0, *, validation_code=None):
     return {'state': 'retry_wait', 'delay': max(30 * 2 ** min(attempts - 1, 7), retry_after, 30)}
 
 
+class OriginConflict(ValueError):
+    pass
+
+
 class OfflineCampaignStore:
     def __init__(self, database):
         self.db = database
@@ -42,6 +47,8 @@ class OfflineCampaignStore:
         self.items.create_index([('run_id', 1), ('state', 1), ('expires_at', 1)])
         self.items.create_index([('run_id', 1), ('state', 1), ('point_order', 1), ('point_id', 1),
                                  ('params.year', 1), ('period_order', 1), ('_id', 1)])
+        self.items.create_index([('run_id', 1), ('state', 1), *STAC_ORDER],
+                                partialFilterExpression={'tile_rank': {'$exists': True}})
         self.jobs.create_index([('status', 1), ('lease_until', 1)])
 
     def point_signature(self, campaign_id):
@@ -56,7 +63,11 @@ class OfflineCampaignStore:
     def configuration_changed(self, job, check_points=True):
         campaign = self.db.campaign.find_one({'_id': job['_id']})
         try:
-            if campaign_config(campaign or {}, job['config']['width'], job['config']['height']) != job['config']:
+            month = job['config'].get('stac_month')
+            if campaign_config(campaign or {}, job['config']['width'], job['config']['height'],
+                               'stac' if job['config'].get('source') == 'stac' else None,
+                               stac_year=job['config']['years'][0] if month else None,
+                               stac_month=month) != job['config']:
                 return True
             return check_points and self.point_signature(job['_id']) != (job['point_count'], job.get('points_fingerprint'))
         except ValueError:
@@ -66,19 +77,27 @@ class OfflineCampaignStore:
         self.jobs.update_one({'_id': job['_id'], 'run_id': job['run_id'], 'lease_token': token},
                              {'$set': {'status': 'stale', 'updated_at': datetime.now(timezone.utc)}})
 
-    def start(self, campaign_id, mode='start', width=512, height=512):
+    def start(self, campaign_id, mode='start', width=512, height=512, provider=None, *, stac_year=None, stac_month=None):
         if mode not in {'start', 'retry_failed', 'regenerate'}:
             raise ValueError('Operação de cache inválida')
         campaign = self.db.campaign.find_one({'_id': campaign_id})
         if campaign is None:
             raise LookupError('Campanha não encontrada')
-        config = campaign_config(campaign, width, height)
+        config = campaign_config(campaign, width, height, provider, stac_year=stac_year, stac_month=stac_month)
+
+        def compatible(current):
+            if current and (current['config'].get('source') == 'stac') != (provider == 'stac'):
+                raise OriginConflict('Já existe uma execução de outra origem')
+            if current and provider == 'stac' and current['config'] != config:
+                raise OriginConflict('Já existe uma execução com outra cobertura STAC')
+            return current
+
         count, points_fingerprint = self.point_signature(campaign_id)
         if not count:
             raise ValueError('A campanha não possui pontos')
         previous = self.jobs.find_one({'_id': campaign_id})
         if previous and previous['status'] in ACTIVE:
-            return previous
+            return compatible(previous)
         if mode == 'retry_failed':
             if not previous:
                 raise ValueError('A campanha ainda não possui execução offline')
@@ -96,12 +115,12 @@ class OfflineCampaignStore:
                           'lease_until': datetime.now(timezone.utc) + timedelta(seconds=LEASE_SECONDS)}},
                 return_document=ReturnDocument.AFTER)
             if claimed is None:
-                return self.jobs.find_one({'_id': campaign_id})
+                return compatible(self.jobs.find_one({'_id': campaign_id}))
             try:
                 self.reset_failures(claimed, token)
             finally:
                 self.release(campaign_id, token)
-            return self.jobs.find_one({'_id': campaign_id})
+            return compatible(self.jobs.find_one({'_id': campaign_id}))
         job = {'_id': campaign_id, 'run_id': uuid.uuid4().hex, 'status': 'preparing',
                'config': config, 'dispatch_policy': 'point-year-v1', 'mode': mode, 'point_count': count, 'prepared_points': 0,
                'points_fingerprint': points_fingerprint,
@@ -116,12 +135,12 @@ class OfflineCampaignStore:
                                             '$or': [{'lease_token': {'$exists': False}},
                                                     {'lease_until': {'$lte': datetime.now(timezone.utc)}}]}, job)
             if not result.modified_count:
-                return self.jobs.find_one({'_id': campaign_id})
+                return compatible(self.jobs.find_one({'_id': campaign_id}))
         else:
             try:
                 self.jobs.insert_one(job)
             except DuplicateKeyError:
-                return self.jobs.find_one({'_id': campaign_id})
+                return compatible(self.jobs.find_one({'_id': campaign_id}))
         return job
 
     def claim(self, campaign_id):
@@ -129,6 +148,7 @@ class OfflineCampaignStore:
         now = datetime.now(timezone.utc)
         job = self.jobs.find_one_and_update(
             {'_id': campaign_id, 'status': {'$in': ACTIVE},
+             '$nor': [{'stac_not_before': {'$gt': now}}],
              '$or': [{'lease_token': {'$exists': False}}, {'lease_until': {'$lte': now}}]},
             {'$set': {'lease_token': token, 'lease_until': now + timedelta(seconds=LEASE_SECONDS)}},
             return_document=ReturnDocument.AFTER)
@@ -244,6 +264,13 @@ class OfflineCampaignStore:
     def next_item(self, job, token):
         if not self.owned(job, token):
             return None
+        if job.get('config', {}).get('policy') == 'stac-progressive-v1':
+            now = datetime.now(timezone.utc)
+            return self.items.find_one_and_update(
+                {'run_id': job['run_id'], 'tile_rank': {'$exists': True},
+                 'state': {'$in': ['pending', 'retry_wait']}, 'next_retry': {'$lte': now}},
+                {'$set': {'state': 'processing', 'worker_token': token, 'started_at': now},
+                 '$inc': {'attempts': 1}}, sort=STAC_ORDER, return_document=ReturnDocument.AFTER)
         if job.get('dispatch_policy') == 'point-year-v1':
             return self.next_ordered_item(job, token)
         bdc = job.get('config', {}).get('source') == 'bdc'
@@ -308,6 +335,9 @@ class OfflineCampaignStore:
             deferred = True
         if item['params'].get('source') == 'bdc' and result.get('status') == 'deferred':
             deferred = reason in {'bdc_selection_pending', 'bdc_origin_busy', 'bdc_origin_paused'}
+        stac = item['params'].get('source') == 'stac'
+        if stac:
+            deferred = result.get('status') == 'deferred' and reason == 'stac_busy'
         expiry = result.get('expires_at')
         if successful and (type(expiry) not in (int, float) or not math.isfinite(expiry) or expiry <= time.time()):
             successful = False
@@ -328,6 +358,11 @@ class OfflineCampaignStore:
         if not successful:
             failure = failure_state(reason, 1 if deferred else item['attempts'], result.get('retry_after', 0),
                                     validation_code=change['diagnostics'].get('validation_code'))
+            if stac and deferred:
+                failure['delay'] = max(1, result['retry_after'])
+            if stac and not deferred and (item['attempts'] >= 4 or reason == 'stac_disabled'
+                                          or result.get('status') == 'blocked'):
+                failure = {'state': 'blocked', 'delay': 0}
             change.update(state=failure['state'], reason=reason, completed_at=None,
                           next_retry=(datetime.now(timezone.utc) + timedelta(seconds=failure['delay'])
                                       if failure['state'] == 'retry_wait' else None))
@@ -338,6 +373,9 @@ class OfflineCampaignStore:
                                 and isinstance(evidence.get('selection_id'), str)
                                 and len(evidence['selection_id']) == 64
                                 and evidence.get('collection') == job['config']['bdc']['collection'])
+        if stac:
+            verified_absence = (evidence.get('kind') in {'empty_collection', 'stac_no_pixels'}
+                                and evidence.get('collection') == item['params']['layer'])
         tile_absence = False
         if (item['params'].get('source') == 'bdc' and result.get('status') == 'no_data'
                 and evidence.get('kind') in {'bdc_tile_no_valid_source_pixels', 'bdc_tile_outside_asset_bounds'}):
@@ -367,12 +405,18 @@ class OfflineCampaignStore:
                 and evidence.get('year') == item['params']['year']):
             change.update(state='no_data', reason=('bdc_tile_no_data' if tile_absence else 'bdc_no_image') if item['params'].get('source') == 'bdc' else 'empty_collection', next_retry=None,
                           evidence=evidence, expires_at=expiry, completed_at=datetime.now(timezone.utc))
+        if stac and change['state'] == 'no_data':
+            change['reason'] = evidence['kind']
         update = {'$set': change, '$unset': {'worker_token': ''}}
         if deferred:
             update['$inc'] = {'attempts': -1, 'admission_deferrals': 1}
-        return bool(self.items.update_one({'_id': item['_id'], 'run_id': job['run_id'],
+        modified = self.items.update_one({'_id': item['_id'], 'run_id': job['run_id'],
                                           'state': 'processing', 'worker_token': token},
-                                         update).modified_count)
+                                         update).modified_count
+        if modified and stac and deferred and job['config'].get('policy') == 'stac-progressive-v1':
+            self.jobs.update_one({'_id': job['_id'], 'run_id': job['run_id'], 'lease_token': token},
+                                 {'$max': {'stac_not_before': change['next_retry']}})
+        return bool(modified)
 
     def point_summary(self, job, now):
         result = dict(complete=0, partial=0, pending=0, no_data=0)

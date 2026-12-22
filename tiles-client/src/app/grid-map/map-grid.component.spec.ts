@@ -50,6 +50,30 @@ describe('MapGridComponent: ciclo de vida', () => {
         component = fixture.componentInstance;
     });
 
+    it('aplica o ponto, os anos e a origem STAC da campanha', fakeAsync(() => {
+        fixture.detectChanges();
+        component.source.campaign = 'test';
+        component.source.point = 'p';
+        fetchTile.and.resolveTo({ok: true, json: async () => ({
+            campaign: 'test', mode: 'calibrated', years: [2019, 2024], profiles: ['tvi-green'],
+            profile: 'tvi-green', zoom: 13, point: {lat: -16, lon: -49}
+        })} as Response);
+        void component.source.connect();
+        tick();
+        fixture.detectChanges();
+        expect(component.sentinelYears).toEqual(['Todos', 2019, 2024]);
+        expect(component.selectedSentinelYear).toBe(2024);
+        expect(publishPoint).toHaveBeenCalledWith({lat: -16, lon: -49});
+        expect(elements().length).toBe(1);
+        visible(elements());
+        tick(64);
+        const url = maps()[0].source.getUrls()[0];
+        expect(url).toContain('/api/layers/s2_harmonized/');
+        expect(url).toContain('provider=stac&campaign_id=test');
+        expect(url).not.toContain('https://tm');
+        fixture.destroy();
+    }));
+
     function elements(): HTMLElement[] {
         return Array.from(fixture.nativeElement.querySelectorAll('.map-container'));
     }

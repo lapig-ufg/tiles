@@ -1,3 +1,4 @@
+import {GridSource} from './grid-source';
 import {AfterViewInit, Component, ElementRef, OnInit, OnDestroy, QueryList, ViewChildren} from '@angular/core';
 import {ActivatedRoute, Router} from '@angular/router';
 import Map from 'ol/Map';
@@ -79,7 +80,8 @@ export class MapGridComponent implements OnInit, AfterViewInit, OnDestroy {
     public landsatMaps: (PeriodMapItem | MonthMapItem)[] = [];
     private centerCoordinates = fromLonLat([-57.149819, -21.329828]);
     private mapsInstances: { id: string, map: Map, source: XYZ }[] = [];
-    private readonly tileRequests = new TileRequestQueue();
+    private tileRequests = new TileRequestQueue();
+    readonly source = new GridSource('s2_harmonized', () => this.changeSource());
     private markerLayersByMapId: { [mapId: string]: VectorLayer<any> } = {};
     private viewListenerKeys: { mapId: string, keys: EventsKey[] }[] = [];
     @ViewChildren('mapContainer') private mapContainers!: QueryList<ElementRef<HTMLElement>>;
@@ -118,6 +120,28 @@ export class MapGridComponent implements OnInit, AfterViewInit, OnDestroy {
     ) {
     }
 
+    private changeSource(): void {
+        this.mapVisibility.reset();
+        this.disposeAllMaps();
+        this.mapDefinitions.clear();
+        this.sentinelMaps = [];
+        const config = this.source.active;
+        if (this.source.stac && !config) return;
+        const defaults = CAPABILITIES.collections.find(c => c.name === 's2_harmonized')!;
+        this.tileRequests = new TileRequestQueue(config ? 2 : 8, () => {
+            if (config && this.source.active === config) this.source.message = 'Cobertura parcial. Há imagens indisponíveis nesta grade.';
+        });
+        const years = config?.years ?? defaults.year;
+        this.sentinelYears = ['Todos', ...years];
+        this.sentinelVisParams = [...(config?.profiles ?? defaults.visparam)];
+        this.selectedSentinelYear = years[years.length - 1];
+        this.selectedSentinelVisParam = config?.profile ?? defaults.visparam[0];
+        this.selectedSentinelPeriod = config ? 'DRY' : 'WET';
+        this.zoom = config?.zoom ?? 13;
+        if (config?.point) this.pointService.setPoint(config.point);
+        this.createMaps('sentinel', this.selectedSentinelPeriod, this.selectedSentinelVisParam);
+    }
+
     ngOnInit(): void {
         this.stateBinder = bindState(
             MAP_GRID_STATE_CONFIG,
@@ -144,7 +168,7 @@ export class MapGridComponent implements OnInit, AfterViewInit, OnDestroy {
         }
         this.sentinelYears.unshift('Todos');
 
-        this.initializeMaps();
+        if (!this.source.stac) this.initializeMaps();
         this.pointService.point$
             .pipe(takeUntil(this.destroy$))
             .subscribe(point => {
@@ -152,7 +176,8 @@ export class MapGridComponent implements OnInit, AfterViewInit, OnDestroy {
                     this.updateCenterCoordinates([point.lon!, point.lat!]);
                 }
             });
-        this.pointService.setPoint({lat: -21.329828, lon: -57.149819});
+        if (this.source.stac) void this.source.connect();
+        else this.pointService.setPoint({lat: -21.329828, lon: -57.149819});
     }
 
     ngAfterViewInit(): void {
@@ -161,6 +186,7 @@ export class MapGridComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     ngOnDestroy(): void {
+        this.source.destroy();
         this.destroy$.next();
         this.destroy$.complete();
         this.mapVisibility.destroy();
@@ -250,7 +276,8 @@ export class MapGridComponent implements OnInit, AfterViewInit, OnDestroy {
         }
         const capabilities = CAPABILITIES.collections.find(c => c.name === (type === 'sentinel' ? 's2_harmonized' : 'landsat'));
         if (capabilities) {
-            for (let year of capabilities.year) {
+            if (this.source.stac && !this.source.active) return;
+            for (let year of this.source.active?.years ?? capabilities.year) {
                 if (this.selectedSentinelYear != 'Todos' && year !== Number(this.selectedSentinelYear)) {
                     continue;
                 }
@@ -293,10 +320,10 @@ export class MapGridComponent implements OnInit, AfterViewInit, OnDestroy {
 
     private createMap(definition: MapDefinition, target: HTMLElement): void {
         const {id: mapId, period, year, type, visparam, month} = definition;
-        const url = `https://tm{1-5}.lapig.iesa.ufg.br/api/layers/${type === 'sentinel' ? 's2_harmonized' : 'landsat'}/{x}/{y}/{z}?period=${period}&year=${year}&visparam=${visparam}${period === 'MONTH' ? `&month=${month}` : ''}`;
+        const url = this.source.tileUrl(`https://tm{1-5}.lapig.iesa.ufg.br/api/layers/${type === 'sentinel' ? 's2_harmonized' : 'landsat'}/{x}/{y}/{z}?period=${period}&year=${year}&visparam=${encodeURIComponent(visparam)}${period === 'MONTH' ? `&month=${month}` : ''}`);
         const source = new XYZ({
             url,
-            tileLoadFunction: (tile, src) => this.tileRequests.load(source, tile, src),
+            tileLoadFunction: (tile, src) => this.tileRequests.load(source, tile, src, this.source.active?.mode),
             attributions: `${period === 'MONTH' ? `Month ${month}` : period} - ${year}`,
             attributionsCollapsible: false,
         });
@@ -385,6 +412,7 @@ export class MapGridComponent implements OnInit, AfterViewInit, OnDestroy {
     public updateSentinelMaps(): void {
         this.disposeSentinelMaps();
         this.createMaps('sentinel', this.selectedSentinelPeriod, this.selectedSentinelVisParam);
+        if (this.source.stac) return;
         this.stateBinder.patchAndPersist({
             selectedSentinelPeriod: this.selectedSentinelPeriod,
             selectedSentinelYear: String(this.selectedSentinelYear),
@@ -393,6 +421,7 @@ export class MapGridComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     public clearFilters(): void {
+        if (this.source.stac) return this.changeSource();
         this.stateBinder.reset();
         const s = this.stateBinder.state;
         this.selectedSentinelPeriod = s.selectedSentinelPeriod;
