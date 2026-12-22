@@ -12,6 +12,7 @@ from shapely.geometry import box, shape
 
 from .errors import Deferred, Missing, Unavailable
 
+ADAPTIVE = 'stac-landsat-local-v1'
 EARTH = 'https://earth-search.aws.element84.com/v1/search'
 TOKEN = 'https://planetarycomputer.microsoft.com/api/sas/v1/token/landsateuwest/landsat-c2'
 S2_TOKEN = 'https://planetarycomputer.microsoft.com/api/sas/v1/token/sentinel2l2a01/sentinel2-l2'
@@ -55,7 +56,8 @@ def _pages(transport, collection, recipe):
         'datetime': f'{start}T00:00:00Z/{end}T00:00:00Z',
         'limit': 10,
     }
-    if collection == 'landsat-c2-l2' and recipe.get('composite_mode') == 'BEST_IMAGE':
+    if (collection == 'landsat-c2-l2' and recipe.get('composite_mode') == 'BEST_IMAGE'
+            and recipe.get('version') != ADAPTIVE):
         sensor = recipe['collection'].split('/')[1]
         _require(sensor in ('LT05', 'LE07', 'LC08', 'LC09'))
         params['query'] = json.dumps({
@@ -305,8 +307,7 @@ def for_tile(scenes, recipe):
     if not scenes or 'footprint' not in scenes[0]:
         return scenes
     tile = tile_geometry(recipe)
-    best_rank = None
-    chosen = None
+    ranked = []
     for scene in scenes:
         footprint = shape(scene['footprint'])
         full = footprint.covers(tile)
@@ -316,15 +317,33 @@ def for_tile(scenes, recipe):
         # Em órbitas vizinhas, priorizar o interior da faixa quando data e nuvens coincidem.
         margin = footprint.boundary.distance(tile) if full else 0
         rank = (not full, -area, *scene['priority'], -margin, scene['id'])
-        if best_rank is None or rank < best_rank:
-            best_rank = rank
-            chosen = scene
-    if chosen is None:
-        return []
-    return [{k: v for k, v in chosen.items() if k not in ('footprint', 'priority')}]
+        ranked.append((rank, scene))
+    ranked.sort(key=lambda item: item[0])
+    if recipe.get('version') != ADAPTIVE:
+        ranked = ranked[:1]
+    return [{k: v for k, v in scene.items() if k not in ('footprint', 'priority')} for _, scene in ranked]
+
+
+def _verified_candidates(transport, scenes):
+    missing = False
+    for candidate in scenes:
+        scene = dict(candidate, assets=candidate['assets'].copy())
+        try:
+            _verify_mtl(transport, scene, False)
+        except Missing:
+            missing = True
+            continue
+        except INVALID:
+            raise Unavailable() from None
+        yield scene
+    # Uma revisão ausente não comprova a ausência de pixels nas lacunas restantes.
+    if missing:
+        raise Unavailable()
 
 
 def verified(transport, scenes, recipe):
+    if recipe.get('version') == ADAPTIVE:
+        return _verified_candidates(transport, scenes)
     if not scenes or 'mtl.json' not in scenes[0].get('assets', {}):
         return scenes
     scene = dict(scenes[0], assets=scenes[0]['assets'].copy())
@@ -357,10 +376,13 @@ def _search(transport, recipe):
         collection = 'sentinel-2-l2a'
     best = landsat and recipe['composite_mode'] == 'BEST_IMAGE'
     source = recipe['source']
+    adaptive = recipe.get('version') == ADAPTIVE
+    if adaptive:
+        _require(best and source == 'microsoft' and not recipe.get('aws_fallback'))
     start, end = recipe['dates']
     region = box(*recipe['bbox'])
     bands = list(recipe['bands'])
-    if landsat and not best and 'qa_pixel' not in bands:
+    if landsat and (adaptive or not best) and 'qa_pixel' not in bands:
         bands.append('qa_pixel')
     selected = {}
     for item in _pages(transport, collection, recipe):
@@ -372,8 +394,10 @@ def _search(transport, recipe):
             continue
         date = dt.strftime('%Y%m%d')
         if landsat:
-            sensor = recipe['collection'].split('/')[1]
-            _require(sensor in ('LT05', 'LE07', 'LC08', 'LC09'))
+            sensor = key.split('_')[0] if adaptive else recipe['collection'].split('/')[1]
+            if adaptive and sensor not in ('LT04', 'LT05', 'LE07', 'LC08', 'LC09'):
+                continue
+            _require(sensor in ('LT04', 'LT05', 'LE07', 'LC08', 'LC09'))
             if props['platform'] != f'landsat-{sensor[-1]}' or props['landsat:collection_category'] != 'T1':
                 continue
             _require(props['landsat:collection_number'] == '02')
@@ -395,7 +419,7 @@ def _search(transport, recipe):
             continue
         cloud = props['eo:cloud_cover']
         _require(0 <= cloud <= 100)
-        if best and (cloud >= 40 or not set(bands).issubset(item['assets'])):
+        if best and ((not adaptive and cloud >= 40) or not set(bands).issubset(item['assets'])):
             continue
         if landsat:
             scene = _landsat(item, bands, source)

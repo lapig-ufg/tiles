@@ -212,3 +212,39 @@ def test_sentinel_reads_only_bands_with_gaps_in_higher_priority_image(tmp_path):
 
     assert render(params, [first, last], track) == render(params, [expected], read_band)
     assert calls == [(True, 'nir'), (True, 'red'), (False, 'nir')]
+
+
+def test_adaptive_per_pixel_qa_and_consistent_dates(tmp_path):
+    from app.modules.stac.catalog import ADAPTIVE
+
+    params = dict(recipe('landsat-tvi-true', mode='BEST_IMAGE'), version=ADAPTIVE)
+    qa = np.full(256, 64, dtype='uint16')
+    qa[:6] = [1, 2, 4, 8, 16, 32]
+    qa[6] = 128
+    first = scene(tmp_path / 'first', red=12000, green=12000,
+                  blue=np.where(np.arange(256) == 7, 0, 12000), qa_pixel=qa)
+    second = scene(tmp_path / 'second', red=20000, green=20000, blue=20000,
+                   qa_pixel=np.where(np.arange(256) == 1, 8, 64))
+    def candidates():
+        yield first
+        yield second
+    rgba = pixels(params, candidates())
+    assert rgba[0, 1, 3] == 0
+    assert (rgba[0, [0, 2, 3, 4, 5, 7]] == 255).all()
+    assert (rgba[0, 6] == rgba[0, 8]).all() and rgba[0, 6, 0] < 255
+    assert (rgba[0, 6:, 3] == 255).all()
+
+
+def test_adaptive_skips_cloudy_bands_and_stops_at_full_coverage(tmp_path):
+    from app.modules.stac.catalog import ADAPTIVE
+
+    params = dict(recipe('landsat-tvi-ndvi', mode='BEST_IMAGE'), version=ADAPTIVE)
+    cloudy = scene(tmp_path / 'clouds', qa_pixel=8)
+    clear = scene(tmp_path / 'clear', qa_pixel=64, red=10000, nir08=20000)
+    def candidates():
+        yield cloudy
+        yield clear
+        pytest.fail('A cobertura completa dispensa a próxima cena')
+    assert (pixels(params, candidates())[:, :, 3] == 255).all()
+    with pytest.raises(NoData):
+        pixels(params, [cloudy])

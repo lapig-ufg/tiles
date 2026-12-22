@@ -22,9 +22,9 @@ from app.visualization.catalog_config import (
     resolve_s2_config_sync,
 )
 
-from .catalog import for_tile, resolve, tile_geometry, verified
+from .catalog import ADAPTIVE, for_tile, resolve, tile_geometry, verified
 from .catalog import regional_search as search
-from .errors import Missing, NoData, Prepare, Unavailable
+from .errors import Deferred, Missing, NoData, Prepare, Unavailable
 from .render import band_names, render
 from .storage import Bands, CatalogCache, publish, reserve
 from .transport import Transport
@@ -63,10 +63,12 @@ def calibrated(name, vis):
 
 def region_for(params, collection):
     region, bbox = tile_region(params['x'], params['y'], params['z'])
-    if collection == 'sentinel-2-l2a':
+    if collection in ('sentinel-2-l2a', ADAPTIVE):
         # Agrupa os vizinhos sazonais sem buscar todas as órbitas do geohash.
         z = params['z']
         shift = max(0, z - (13 if params['period'] == 'MONTH' else 10))
+        if collection == ADAPTIVE:
+            region = f"{z-shift}/{params['x'] >> shift}/{params['y'] >> shift}"
         bbox = list(
             tile_geometry({'x': params['x'] >> shift, 'y': params['y'] >> shift, 'z': z - shift}).bounds
         )
@@ -98,13 +100,16 @@ def recipe_for(params):
             profile = dict(profile, visparam=calibrated(params['visparam'], profile['visparam']))
     if source not in allowed:
         raise Unavailable()
-    region, bbox = region_for(params, collection)
+    version = 'stac-best-v2' if landsat and params['composite_mode'] == 'BEST_IMAGE' else VERSION
+    if version == 'stac-best-v2' and 'stac_mode' in params and params['period'] in ('WET', 'DRY'):
+        version = ADAPTIVE
+    region, bbox = region_for(params, ADAPTIVE if version == ADAPTIVE else collection)
     return dict(
         params,
         **({'original_vis': original_vis} if params.get('stac_mode') == 'calibrated' else {}),
         region=region,
         bbox=bbox,
-        version='stac-best-v2' if landsat and params['composite_mode'] == 'BEST_IMAGE' else VERSION,
+        version=version,
         source=source,
         aws_fallback=landsat and settings.get('STAC_AWS_FALLBACK', False) is True,
         collection=collection,
@@ -143,7 +148,7 @@ def _manifest(redis, transport, region, historical):
         return None
 
     current = read()
-    if current is not None:
+    if current is not None or transport is None:
         return current
     with reserve(redis, key) as lease:
         current = read()
@@ -168,6 +173,8 @@ def _selection(redis, transport, recipe, historical, run_id, pins):
     }
     if region['layer'] == 's2_harmonized':
         scope['tile'] = [recipe[k] for k in ('x', 'y', 'z')]
+    if region.get('version') == ADAPTIVE:
+        scope['version'] = ADAPTIVE
     pin = fingerprint([run_id, scope])
     saved = pins.find_one({'_id': pin})
     if not saved:
@@ -390,6 +397,17 @@ def _schedule(cache, campaign_id, params):
             raise Unavailable() from None
 
 
+def _previous_tile(cache, recipe):
+    region, bbox = tile_region(recipe['x'], recipe['y'], recipe['z'])
+    old = dict(recipe, version='stac-best-v2', region=region, bbox=bbox)
+    selected = _selection(cache.redis, None, old, old['year'] < datetime.now(timezone.utc).year, None, None)
+    if not selected:
+        return None
+    scenes = for_tile(selected['scenes'], old)
+    result = _read(cache, 'stac:png:' + fingerprint([old, scenes]))
+    return result if result and result.data else None
+
+
 def serve(params, background=False, run_id=None, pins=None, campaign_id=None):
     with stac_duration.labels('background' if background else 'interactive').time():
         try:
@@ -400,12 +418,19 @@ def serve(params, background=False, run_id=None, pins=None, campaign_id=None):
                     raise Unavailable()
             with SyncTileCache(redis_url=settings.get('STAC_REDIS_URL')) as cache:
                 check_coordinator(cache.redis)
+                recipe = recipe_for(params)
                 try:
-                    result = generate(cache, recipe_for(params), background, run_id, pins)
-                except Prepare:
-                    if not background and campaign_id:
+                    result = generate(cache, recipe, background, run_id, pins)
+                except Deferred as exc:
+                    if background:
+                        raise
+                    if campaign_id and isinstance(exc, Prepare):
                         _schedule(cache, campaign_id, params)
-                    raise
+                    if recipe.get('version') != ADAPTIVE:
+                        raise
+                    result = _previous_tile(cache, recipe)
+                    if not result:
+                        raise
         except Missing as exc:
             raise Unavailable() from exc
     outcome = 'absent' if result.data is None else ('hit' if result.hit else 'generated')

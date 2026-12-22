@@ -57,7 +57,7 @@ def targets(config, points):
     grids = [list(stac_viewport(p, config)) for p in points]
     seen = set()
     groups = {}
-    collection = 'sentinel-2-l2a' if config['layer'] == 's2_harmonized' else 'landsat'
+    collection = 'sentinel-2-l2a' if config['layer'] == 's2_harmonized' else service.ADAPTIVE
     for rank, tiles in enumerate(zip_longest(*grids)):
         for tile in tiles:
             if tile is None:
@@ -88,7 +88,8 @@ def advance(db, redis, campaign_id, ids, signature, deadline):
     if not batch:
         return 'complete'
     # Estes marcadores apenas evitam trabalho especulativo. A leitura interativa valida os blocos.
-    keys = ['stac:spectral:' + fingerprint([config['renderer_revision'], params]) for params in batch]
+    revision = service.ADAPTIVE if config['layer'] == 'landsat' else config['renderer_revision']
+    keys = ['stac:spectral:' + fingerprint([revision, params]) for params in batch]
     for params, key, cached in zip(batch, keys, redis.mget(keys)):
         if time.time() >= deadline:
             return 'expired'

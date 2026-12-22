@@ -419,3 +419,42 @@ def test_best_landsat_pushes_existing_filters_to_earth_search():
     }
     assert search(transport, dict(recipe(), composite_mode='MOSAIC')) == []
     assert 'query' not in transport.json.call_args.kwargs['params']
+
+
+def test_adaptive_combines_sensors_and_keeps_cloudy_candidates():
+    config = dict(recipe(), version=catalog.ADAPTIVE)
+    transport = Mock()
+    cloudy = landsat('LC09', cloud=40.87)
+    second = landsat('LC08', cloud=85)
+    out = landsat('LE07', day='03', cloud=10)
+    out['properties']['landsat:collection_category'] = 'T2'
+    transport.json.return_value = page(second, out, cloudy)
+    selected = catalog.regional_search(transport, config)
+    assert 'query' not in transport.json.call_args.kwargs['params']
+    assert [s['id'] for s in selected] == [cloudy['id'], second['id']]
+    assert all('qa_pixel' in s['assets'] for s in selected)
+    for invalid in [dict(config, source='aws'), dict(config, aws_fallback=True)]:
+        with pytest.raises(Unavailable):
+            catalog.regional_search(transport, invalid)
+
+
+def test_adaptive_candidates_are_local_and_deterministic(monkeypatch):
+    cfg = dict(recipe(), version=catalog.ADAPTIVE)
+    monkeypatch.setattr(catalog, 'tile_geometry', lambda r: box(0, 0, 1, 1))
+    def candidate(name, bounds, cloud):
+        return dict(id=name, footprint=mapping(box(*bounds)), priority=[cloud])
+    items = [candidate('outside', (2, 2, 3, 3), 0), candidate('partial', (0, 0, .5, 1), 5),
+             candidate('high', (0, 0, 1, 1), 90), candidate('low', (0, 0, 1, 1), 50)]
+    assert catalog.for_tile(items, cfg) == [{'id': 'low'}, {'id': 'high'}, {'id': 'partial'}]
+
+
+def test_adaptive_checks_metadata_only_as_needed(monkeypatch):
+    scenes = [{'assets': {'mtl.json': str(i)}} for i in range(3)]
+    verify = Mock(side_effect=[Missing(), None, None])
+    monkeypatch.setattr(catalog, '_verify_mtl', verify)
+    candidates = catalog.verified(Mock(), scenes, dict(recipe(), version=catalog.ADAPTIVE))
+    assert next(candidates) == scenes[1]
+    assert verify.call_count == 2
+    assert next(candidates) == scenes[2]
+    with pytest.raises(Unavailable):
+        next(candidates)

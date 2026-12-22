@@ -68,6 +68,10 @@ def test_projection_reused_without_png(cache, monkeypatch, tmp_path, layer, prof
     monkeypatch.setattr(service, 'settings', {'STAC_SENTINEL_SOURCE': 'microsoft'})
     recipe = service.recipe_for(params)
     item = scene(tmp_path / 'bands', **dict.fromkeys(recipe['bands'], 13500 if layer == 'landsat' else 3000))
+    if layer == 'landsat':
+        item['assets']['qa_pixel'] = scene(tmp_path / 'quality', qa_pixel=64)['assets']['qa_pixel']
+        item['assets']['mtl.json'] = 'metadata'
+        monkeypatch.setattr('app.modules.stac.catalog._verify_mtl', lambda *args: None)
     item.update(revision='product', assets={k: str(v) for k, v in item['assets'].items()})
     search = Mock(return_value=[item])
     monkeypatch.setattr(service, 'search', search)
@@ -83,7 +87,7 @@ def test_projection_reused_without_png(cache, monkeypatch, tmp_path, layer, prof
     assert not cache.redis.keys('stac:png:*')
     assert service.generate(cache, recipe, False).data.startswith(b'\x89PNG')
     assert service.generate(cache, recipe, False).hit
-    assert reads == recipe['bands']
+    assert reads == (['qa_pixel'] if layer == 'landsat' else []) + recipe['bands']
     search.assert_called_once()
 
 

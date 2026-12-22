@@ -456,3 +456,43 @@ def test_regional_profiles_share_only_matching_bands(cache, recipe, png, monkeyp
     search.assert_called_once()
     service.generate(cache, dict(other, bands=['green']), True)
     assert search.call_count == 2
+
+
+def test_adaptive_keeps_monthly_and_previous_png_during_quota_pause(cache, png, monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    params = dict(layer='landsat', period='DRY', month=1, year=2025, stac_mode='original',
+                  composite_mode='BEST_IMAGE', visparam='landsat-tvi-agri', x=2975, y=4481, z=13)
+    monkeypatch.setattr(service, 'settings', {})
+    current = service.recipe_for(params)
+    assert current['version'] == service.ADAPTIVE
+    assert service.recipe_for(dict(params, period='MONTH'))['version'] == 'stac-best-v2'
+    region, bbox = service.tile_region(params['x'], params['y'], params['z'])
+    old = dict(current, region=region, bbox=bbox, version='stac-best-v2')
+    monkeypatch.setattr(service, 'search', lambda *_: [{'id': 'previous'}])
+    monkeypatch.setattr(service, 'render', lambda *_: png)
+    assert service.generate(cache, old, True).data == png
+    monkeypatch.setattr(service, 'check_coordinator', lambda _: None)
+    monkeypatch.setattr(service, 'SyncTileCache', lambda **kw: nullcontext(cache))
+    monkeypatch.setattr(service, 'generate', Mock(side_effect=Deferred(60)))
+    assert service.serve(params).data == png
+    with pytest.raises(Deferred):
+        service.serve(params, background=True)
+    with pytest.raises(Deferred):
+        service.serve(dict(params, year=2024))
+
+
+def test_adaptive_pin_does_not_reuse_prior_empty_selection(cache, recipe, monkeypatch):
+    from mongomock import MongoClient
+    from unittest.mock import Mock
+
+    pins = MongoClient().tvi.stac_run_manifests
+    search = Mock(side_effect=[[], [{'id': 'v3'}]])
+    monkeypatch.setattr(service, 'search', search)
+    old = dict(recipe, version='stac-best-v2', stac_mode='original')
+    new = dict(old, version=service.ADAPTIVE)
+    assert service.select_region(cache.redis, old, True, 'job', pins)[2]['scenes'] == []
+    for _ in range(2):
+        assert service.select_region(cache.redis, new, True, 'job', pins)[2]['scenes'] == [{'id': 'v3'}]
+    assert search.call_count == 2

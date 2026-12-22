@@ -11,6 +11,7 @@ from rio_tiler.errors import TileOutsideBounds
 from rio_tiler.io import Reader
 
 from app.modules.bdc.visualization import PALETTE, visualize
+from app.modules.stac.catalog import ADAPTIVE
 from app.modules.stac.errors import NoData, Unavailable
 
 _GDAL_OPTIONS = {
@@ -124,7 +125,39 @@ def _project(read_band, scene, band, recipe):
         return _read(source, recipe)
 
 
+def _adaptive(recipe, scenes, read_band, spectral_only):
+    data = np.zeros((len(recipe['bands']), 256, 256), dtype='float64')
+    filled = np.zeros((256, 256), dtype=bool)
+    for scene in scenes:
+        try:
+            qa = _project(read_band, scene, 'qa_pixel', recipe)
+            # Collection 2: preenchimento, nuvem dilatada, cirrus, nuvem, sombra e neve.
+            usable = ~filled & ~np.ma.getmaskarray(qa) & ((qa.data & 0b111111) == 0)
+            tiles = []
+            for band in recipe['bands']:
+                if not usable.any():
+                    break
+                tile = _project(read_band, scene, band, recipe)
+                usable &= ~np.ma.getmaskarray(tile) & (tile.data != 0)
+                tiles.append(tile)
+        except TileOutsideBounds:
+            continue
+        if not usable.any():
+            continue
+        # Todas as bandas de um pixel devem pertencer à mesma aquisição.
+        for i, tile in enumerate(tiles):
+            data[i, usable] = tile.data[usable].astype('float64') * 0.0000275 - 0.2
+        filled |= usable
+        if filled.all():
+            break
+    if spectral_only:
+        return bool(filled.any())
+    return _png(data, filled, recipe['vis'])
+
+
 def _compose(recipe, scenes, read_band, *, spectral_only=False):
+    if recipe.get('version') == ADAPTIVE:
+        return _adaptive(recipe, scenes, read_band, spectral_only)
     landsat = recipe['layer'] == 'landsat'
     best = landsat and recipe['composite_mode'] == 'BEST_IMAGE'
     bands = recipe['bands']
