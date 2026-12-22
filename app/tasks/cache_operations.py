@@ -1116,3 +1116,10 @@ def prepare_stac_region(self, campaign_id, ids, signature, deadline):
     if time.time() + delay >= deadline:
         return 'expired'
     raise self.retry(countdown=delay)
+
+
+@celery_app.task(queue='low_priority', ignore_result=True)
+def prepare_stac_series(layer, xy, start, token):
+    from app.modules.stac.series import prepare
+
+    prepare(layer, xy, start, token)

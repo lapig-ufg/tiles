@@ -22,6 +22,7 @@ SENTINEL = 'https://sentinel-s2-l1c.s3.eu-central-1.amazonaws.com/'
 CDSE = 'https://stac.dataspace.copernicus.eu/v1/collections/sentinel-2-l1c/items/'
 EODATA = 'https://eodata.dataspace.copernicus.eu/eodata/'
 S2_BANDS = {
+    'scl': 'SCL',
     'blue': 'B02',
     'green': 'B03',
     'red': 'B04',
@@ -146,7 +147,7 @@ def resolve(transport, scene, band):
 
 def _landsat(item, bands, source):
     sensor, level, grid, date, _, _ = item['id'].split('_')
-    instrument = {'LT05': 'tm', 'LE07': 'etm'}.get(sensor, 'oli-tirs')
+    instrument = {'LT04': 'tm', 'LT05': 'tm', 'LE07': 'etm'}.get(sensor, 'oli-tirs')
     directory = f'level-2/standard/{instrument}/{date[:4]}/{grid[:3]}/{grid[3:]}/'
     assets = item['assets']
     product = assets['mtl.json']['href'].split('/')[-2]
@@ -158,7 +159,7 @@ def _landsat(item, bands, source):
             files[band] = 'QA_PIXEL.TIF'
         else:
             number = LS_BANDS[band]
-            if sensor in ('LT05', 'LE07') and number < 7:
+            if sensor in ('LT04', 'LT05', 'LE07') and number < 7:
                 number -= 1
             files[band] = f'SR_B{number}.TIF'
     _require(source in ('aws', 'microsoft'))

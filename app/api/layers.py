@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import calendar
+import json
 import io
 import math
 import threading
@@ -681,3 +682,34 @@ async def grid_selection(request: Request, selection: GridSelection):
         except access.SERVICE_ERRORS:
             result['preparation'] = 'unavailable'
     return result
+
+
+@router.get('/stac/series')
+async def stac_series(request: Request, campaign_id: str, point_id: str, first: int, last: int):
+    from kombu.exceptions import OperationalError
+    from starlette.concurrency import run_in_threadpool
+    from app.core.mongodb import get_points_collection
+    from app.modules.stac import access, series
+
+    access.require_service(request.headers.get('Authorization', ''), campaign_id)
+    try:
+        campaign = await access.fetch_campaign(campaign_id)
+        config = access.configuration(campaign)
+        if campaign.get('showTimeseries') is False:
+            raise HTTPException(403, 'Séries desabilitadas')
+        if 'stac_mode' not in config:
+            raise HTTPException(409, 'A campanha não utiliza o STAC')
+        if first > last or first not in config['years'] or last not in config['years']:
+            raise HTTPException(422, 'Período fora da campanha')
+        points = await get_points_collection()
+        point = await points.find_one(
+            {'_id': point_id, 'campaign': campaign_id, 'pointMutationLock': {'$exists': False}},
+            {'lon': 1, 'lat': 1},
+        )
+        if not point:
+            raise HTTPException(404, 'Ponto indisponível')
+        data = await run_in_threadpool(series.snapshot, config['layer'], series.coordinates(point), first, last)
+    except access.SERVICE_ERRORS + (OperationalError,) as exc:
+        raise HTTPException(503, 'Série STAC indisponível', headers={'Retry-After': '60'}) from exc
+    return Response(content=json.dumps(data, allow_nan=False), media_type='application/json',
+                    headers={'Cache-Control': 'private, no-store'})

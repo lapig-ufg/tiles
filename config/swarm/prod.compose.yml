@@ -139,7 +139,7 @@ services:
         limits:
           memory: 10g
         reservations:
-          memory: 4g
+          memory: 1g
   # ========================================
   # Celery Services
   # ========================================
