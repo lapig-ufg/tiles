@@ -30,6 +30,9 @@ from .storage import Bands, CatalogCache, publish, reserve
 from .transport import Transport
 
 VERSION = 'stac-v1'
+# O contrato do manifesto exige um instante finito para cada item concluído.
+ARCHIVED = 253402300799
+HOT_TTL = 30 * 86400
 
 
 @dataclass(frozen=True)
@@ -121,7 +124,12 @@ def _manifest(redis, transport, region, historical):
     query.pop('stac_mode', None)
     if 'original_vis' in query:
         query['vis'] = query.pop('original_vis')
-    key = 'stac:manifest:' + fingerprint(query)
+    identity = query.copy()
+    if 'stac_mode' in region and region['source'] == 'microsoft':
+        identity.pop('vis', None)
+        identity.pop('visparam', None)
+        identity['bands'] = sorted(set(region['bands']))
+    key = 'stac:manifest:' + fingerprint(identity)
 
     ttl = 604800 if historical else 21600
 
@@ -198,6 +206,32 @@ def _selection(redis, transport, recipe, historical, run_id, pins):
             raise Unavailable()
 
 
+def _object(cache, path, limit):
+    try:
+        obj = cache.s3.get_object(Bucket=cache.bucket, Key=path)
+    except ClientError as exc:
+        if exc.response.get('Error', {}).get('Code') in {'NoSuchKey', 'NotFound', '404'}:
+            return None
+        raise
+    body = obj['Body']
+    try:
+        data = body.read(limit + 1)
+    finally:
+        body.close()
+    if len(data) > limit:
+        raise Unavailable()
+    return data
+
+
+def _index_path(key):
+    identity = key.removeprefix('stac:png:')
+    return f'stac/history/{identity[:2]}/{identity}.sha256'
+
+
+def _entry(digest, expiry):
+    return dict(expires=expiry, empty=False, digest=digest, path=f'stac/tiles/{digest[:2]}/{digest}.png')
+
+
 def _read(cache, key):
     raw = cache.redis.get(key)
     if raw is None:
@@ -207,33 +241,52 @@ def _read(cache, key):
         return None
     if entry.get('empty'):
         return Result(None, entry['expires'], True)
-    try:
-        obj = cache.s3.get_object(Bucket=cache.bucket, Key=entry['path'])
-    except ClientError as exc:
-        if exc.response.get('Error', {}).get('Code') in {'NoSuchKey', 'NotFound', '404'}:
-            return None
-        raise
-    body = obj['Body']
-    try:
-        data = body.read(cache.max_tile_bytes + 1)
-    finally:
-        body.close()
-    if len(data) > cache.max_tile_bytes or hashlib.sha256(data).hexdigest() != entry['digest']:
+    return _image(cache, entry)
+
+
+def _image(cache, entry):
+    data = _object(cache, entry['path'], cache.max_tile_bytes)
+    if data is None:
+        return None
+    if hashlib.sha256(data).hexdigest() != entry['digest']:
         raise Unavailable()
     return Result(data, entry['expires'], True)
 
 
-def _write(cache, key, lease, data, ttl):
+def _archive(cache, key, lease, digest):
+    # O índice local sobrevive à expiração do Valkey sem duplicar o PNG por cena ou campanha.
+    lease.ensure_owned()
+    cache.s3.put_object(Bucket=cache.bucket, Key=_index_path(key), Body=digest.encode(),
+                        ContentType='text/plain')
+    publish(cache.redis, lease, key, json.dumps(_entry(digest, ARCHIVED)), HOT_TTL)
+
+
+def _restore(cache, key, lease):
+    raw = _object(cache, _index_path(key), 64)
+    if raw is None:
+        return None
+    if len(raw) != 64 or any(c not in b'0123456789abcdef' for c in raw):
+        raise Unavailable()
+    entry = _entry(raw.decode(), ARCHIVED)
+    restored = _image(cache, entry)
+    if restored:
+        publish(cache.redis, lease, key, json.dumps(entry), HOT_TTL)
+    return restored
+
+
+def _write(cache, key, lease, data, ttl, archive=False):
     expiry = time.time() + ttl
     entry = {'expires': expiry, 'empty': data is None}
     if data is not None:
         if len(data) > cache.max_tile_bytes or validate_offline_image(data) != 'image/png':
             raise Unavailable()
         digest = hashlib.sha256(data).hexdigest()
-        path = f'stac/tiles/{digest[:2]}/{digest}.png'
+        entry = _entry(digest, expiry)
         lease.ensure_owned()
-        cache.s3.put_object(Bucket=cache.bucket, Key=path, Body=data, ContentType='image/png')
-        entry.update(path=path, digest=digest)
+        cache.s3.put_object(Bucket=cache.bucket, Key=entry['path'], Body=data, ContentType='image/png')
+        if archive:
+            _archive(cache, key, lease, digest)
+            return Result(data, ARCHIVED)
     publish(cache.redis, lease, key, json.dumps(entry), ttl)
     return Result(data, expiry)
 
@@ -266,19 +319,27 @@ def generate(cache, recipe, background, run_id=None, pins=None):
     frozen = dict(recipe, **selected['recipe'])
     scenes = for_tile(selected['scenes'], frozen)
     key = 'stac:png:' + fingerprint([frozen, scenes])
+    archive = historical and 'stac_mode' in recipe and recipe['source'] == 'microsoft'
     previous = _read(cache, key)
-    if previous:
+    if previous and (not archive or previous.data is None or previous.expires_at == ARCHIVED):
         return previous
     with reserve(cache.redis, key) as lease:
         previous = _read(cache, key)
         if previous:
+            if archive and previous.data is not None and previous.expires_at != ARCHIVED:
+                _archive(cache, key, lease, hashlib.sha256(previous.data).hexdigest())
+                return Result(previous.data, ARCHIVED, True)
             return previous
+        if archive:
+            restored = _restore(cache, key, lease)
+            if restored:
+                return restored
         bands = Bands(cache.redis, transport, resolve)
         try:
             data = render(frozen, verified(transport, scenes, frozen), bands)
         except NoData:
             return _write(cache, key, lease, None, 3600)
-        return _write(cache, key, lease, data, (365 if historical else 30) * 86400)
+        return _write(cache, key, lease, data, (365 if historical else 30) * 86400, archive)
 
 
 def check_coordinator(redis):

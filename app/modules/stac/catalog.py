@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import re
@@ -54,6 +55,13 @@ def _pages(transport, collection, recipe):
         'datetime': f'{start}T00:00:00Z/{end}T00:00:00Z',
         'limit': 10,
     }
+    if collection == 'landsat-c2-l2' and recipe.get('composite_mode') == 'BEST_IMAGE':
+        sensor = recipe['collection'].split('/')[1]
+        _require(sensor in ('LT05', 'LE07', 'LC08', 'LC09'))
+        params['query'] = json.dumps({
+            'platform': {'eq': f'landsat-{sensor[-1]}'},
+            'eo:cloud_cover': {'lt': 40},
+        }, separators=(',', ':'))
     deadline = monotonic() + 120
     cursors_seen = set()
     previous_ids = set()

@@ -348,3 +348,15 @@ def test_sas_response_has_separate_byte_limit(store, response):
         transport.Transport(store, True).json(TOKEN)
     response.read1.assert_not_called()
     assert int(store.hget('stac:{microsoft}:policy', 'bytes')) == 16 * 1024
+
+
+def test_budget_waits_for_enough_bytes_without_deducting_again(store, monkeypatch):
+    monkeypatch.setenv('STAC_BUDGETS', json.dumps({'earth': dict(BUDGET, bytes=100)}))
+    now = store.time()[0] * 1000
+    store.zadd('stac:{earth}:history', {'i1:10:0': now-3000000, 'i2:90:0': now-1000000})
+    store.hset('stac:{earth}:policy', mapping={'events': 2, 'bytes': 100})
+    with pytest.raises(Deferred) as err:
+        with admission.Lease(store, 'earth', True, 50):
+            pytest.fail()
+    assert 2595 <= err.value.retry_after <= 2600
+    assert store.zcard('stac:{earth}:history') == 2

@@ -408,3 +408,14 @@ def test_sas_refresh_uses_earliest_expiry_and_independent_locks(monkeypatch):
         clock.now.return_value = now + timedelta(minutes=3)
         assert resolve(transport, scene, 'red').endswith('?sig=renewed')
         assert transport.json.call_count == 2
+
+
+def test_best_landsat_pushes_existing_filters_to_earth_search():
+    transport = Mock()
+    transport.json.return_value = page()
+    assert search(transport, recipe('LT05')) == []
+    assert json.loads(transport.json.call_args.kwargs['params']['query']) == {
+        'platform': {'eq': 'landsat-5'}, 'eo:cloud_cover': {'lt': 40}
+    }
+    assert search(transport, dict(recipe(), composite_mode='MOSAIC')) == []
+    assert 'query' not in transport.json.call_args.kwargs['params']

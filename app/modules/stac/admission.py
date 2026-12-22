@@ -101,8 +101,19 @@ for _,event in ipairs(expired) do
 end
 if #expired == 512 and redis.call('ZCARD',history) > 0 then return 1000 end
 if redis.call('ZCARD',history) >= requests or get('bytes')+size > bytes or get('cost')+price > cost then
-    local oldest = redis.call('ZRANGE',history,0,0,'WITHSCORES')
-    return {math.max(1,tonumber(oldest[2])+window-now),'budget'}
+    -- Uma única expiração pode liberar uma requisição sem liberar bytes suficientes.
+    local count = redis.call('ZCARD',history)
+    local volume, charge = get('bytes')+size, get('cost')+price
+    local events = redis.call('ZRANGE',history,0,511,'WITHSCORES')
+    for i=1,#events,2 do
+        local n,p = string.match(events[i],':(%d+):(%d+)$')
+        volume, charge = volume-tonumber(n), charge-tonumber(p)
+        count = count-1
+        if (count < requests and volume <= bytes and charge <= cost) or i+1 == #events then
+            return {math.max(1,tonumber(events[i+1])+window-now),'budget'}
+        end
+    end
+    return -1
 end
 local sent, background = 0, 0
 for _,event in ipairs(redis.call('ZRANGEBYSCORE',history,'('..now-1000,'+inf')) do

@@ -568,12 +568,34 @@ def test_stac_priority_and_provider_pause(store):
     store.jobs.update_one({}, {'$set': {'stac_not_before': past}})
     store.items.update_one({'_id': first['_id']}, {'$set': {'next_retry': past}})
     token = store.claim('test')
-    for year in (2020, 2019):
-        for period in ('DRY', 'WET'):
-            for point in ('p', 'a'):
+    for point in ('p', 'a'):
+        for year in (2020, 2019):
+            for period in ('DRY', 'WET'):
                 for rank in range(9):
                     item = store.next_item(job, token)
                     assert (item['params']['year'], item['params']['period']) == (year, period)
                     assert (item['point_id'], item['tile_rank']) == (point, rank)
                     store.complete_item(job, token, item, dict(status='cached', expires_at=time.time()+600))
     assert store.next_item(job, token) is None
+
+
+def test_stac_resume_keeps_completed_tiles_and_postpones_expired_absence(store):
+    store.db.campaign.update_one({}, {'$set': {'imagerySource': 'stac'}})
+    job = store.start('test', provider='stac')
+    token = store.claim('test')
+    while job['status'] == 'preparing':
+        store.prepare(job, token)
+        job = store.jobs.find_one({})
+    first = store.next_item(job, token)
+    store.complete_item(job, token, first, dict(status='cached', expires_at=time.time()+600))
+    second = store.next_item(job, token)
+    store.items.update_one({'_id': second['_id']}, {'$set': {'state': 'no_data', 'expires_at': 1}})
+    store.release('test', token)
+    assert store.start('test', provider='stac')['run_id'] == job['run_id']
+    token = store.claim('test')
+    assert store.items.find_one({'_id': first['_id']})['state'] == 'completed'
+    assert store.next_item(job, token)['tile_rank'] == 2
+    store.items.update_many({'state': {'$in': ['pending', 'processing']}},
+                            {'$set': {'state': 'completed', 'expires_at': time.time()+600}})
+    assert store.finish(job, token)['status'] == 'running'
+    assert store.next_item(job, token)['_id'] == second['_id']

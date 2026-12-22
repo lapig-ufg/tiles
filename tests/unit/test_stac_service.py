@@ -25,6 +25,10 @@ def cache():
 
     class Objects:
         def get_object(self, **kw):
+            from botocore.exceptions import ClientError
+
+            if kw['Key'] not in objects:
+                raise ClientError({'Error': {'Code': 'NoSuchKey'}}, 'GetObject')
             return {'Body': BytesIO(objects[kw['Key']])}
 
     c.s3 = Objects()
@@ -399,3 +403,56 @@ def test_sentinel_monthly_footprint_and_seasonal_grouping(monkeypatch):
     bounds = service.recipe_for(params)['bbox']
     assert bounds == service.recipe_for(dict(params, x=2970))['bbox']
     assert bounds != service.recipe_for(dict(params, x=2980))['bbox']
+
+
+def test_history_restores_png_after_redis_expiry_and_isolates_revisions(cache, recipe, png, monkeypatch):
+    from unittest.mock import Mock
+
+    params = dict(recipe, stac_mode='original')
+    search = Mock(return_value=[{'id': 'v1'}])
+    draw = Mock(return_value=png)
+    monkeypatch.setattr(service, 'search', search)
+    monkeypatch.setattr(service, 'render', draw)
+    original = service.generate(cache, params, True)
+    assert original.expires_at == service.ARCHIVED
+    cache.redis.flushall()
+    restored = service.generate(cache, params, False)
+    assert restored.hit and restored.data == png and restored.expires_at == service.ARCHIVED
+    draw.assert_called_once()
+    cache.redis.flushall()
+    search.return_value = [{'id': 'v2'}]
+    assert not service.generate(cache, params, False).hit
+    assert draw.call_count == 2
+
+
+def test_legacy_png_promoted_without_rewriting_image(cache, recipe, png, monkeypatch):
+    from unittest.mock import Mock
+
+    params = dict(recipe, stac_mode='original')
+    monkeypatch.setattr(service, 'search', lambda *_: [{'id': 'v1'}])
+    draw = Mock(return_value=png)
+    monkeypatch.setattr(service, 'render', draw)
+    write = Mock(wraps=cache.s3.put_object)
+    monkeypatch.setattr(cache.s3, 'put_object', write)
+    select = service.select_region
+    monkeypatch.setattr(service, 'select_region', lambda *a: (False, *select(*a)[1:]))
+    assert service.generate(cache, params, True).expires_at < service.ARCHIVED
+    monkeypatch.setattr(service, 'select_region', select)
+    assert service.generate(cache, params, False).expires_at == service.ARCHIVED
+    assert [c.kwargs['ContentType'] for c in write.call_args_list] == ['image/png', 'text/plain']
+    draw.assert_called_once()
+
+
+def test_regional_profiles_share_only_matching_bands(cache, recipe, png, monkeypatch):
+    from unittest.mock import Mock
+
+    search = Mock(return_value=[{'id': 'v1'}])
+    monkeypatch.setattr(service, 'search', search)
+    monkeypatch.setattr(service, 'render', lambda *_: png)
+    params = dict(recipe, stac_mode='original')
+    service.generate(cache, params, True)
+    other = dict(params, visparam='another', bands=params['bands'][::-1], x=params['x']+1)
+    assert not service.generate(cache, other, True).hit
+    search.assert_called_once()
+    service.generate(cache, dict(other, bands=['green']), True)
+    assert search.call_count == 2

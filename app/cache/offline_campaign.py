@@ -15,7 +15,7 @@ ACTIVE = ('preparing', 'running')
 STATES = ('pending', 'processing', 'completed', 'retry_wait', 'blocked', 'no_data')
 LEASE_SECONDS = 1200
 MAX_ATTEMPTS = 5
-STAC_ORDER = [('time_rank', 1), ('point_order', 1), ('point_id', 1), ('tile_rank', 1), ('_id', 1)]
+STAC_ORDER = [('point_order', 1), ('point_id', 1), ('time_rank', 1), ('tile_rank', 1), ('_id', 1)]
 
 
 def failure_state(reason, attempts, retry_after=0, *, validation_code=None):
@@ -167,6 +167,11 @@ class OfflineCampaignStore:
 
     def requeue_expired(self, job, token):
         if not self.owned(job, token):
+            return
+        # Ausências de curta duração nos primeiros pontos não devem impedir a primeira leitura dos demais.
+        if job['config'].get('policy') == 'stac-progressive-v1' and self.items.find_one(
+            {'run_id': job['run_id'], 'state': {'$in': ['pending', 'processing', 'retry_wait']}}, {'_id': 1}
+        ):
             return
         self.items.update_many(self.expired_query(job, time.time()),
                                {'$set': {'state': 'pending', 'attempts': 0,
