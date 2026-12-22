@@ -268,3 +268,34 @@ def test_campaign_calibration_and_storage(monkeypatch):
     with pytest.raises(service.Unavailable):
         service.serve({'stac_mode': 'original'})
     cache.assert_not_called()
+
+
+def test_expired_manifest_reads_only_same_campaign_pin(client, store, monkeypatch):
+    import json
+    from unittest.mock import AsyncMock
+    from app.modules.stac.errors import Deferred
+
+    token = 'x' * 36
+    monkeypatch.setenv('STAC_SERVICE_TOKEN', token)
+    headers = {'Authorization': 'Bearer ' + token, 'X-STAC-Source': 'microsoft', 'X-STAC-Visualization': 'original'}
+    store.db.campaign.update_one({}, {'$set': {'imagerySource': 'stac'}})
+    db = Mock()
+    monkeypatch.setattr(access, 'get_database', lambda: db)
+    recipe = dict(layer='landsat', region='aaa', year=2020, month=1, period='DRY',
+                  composite_mode='BEST_IMAGE', visparam='landsat-tvi-false', stac_mode='original')
+    db.offline_cache_jobs.find_one = AsyncMock(return_value={'run_id': 'active'})
+    db.stac_run_manifests.find_one = AsyncMock(return_value={'selection': json.dumps({'recipe': recipe})})
+
+    def serve(values, campaign_id, previous_lookup):
+        if not previous_lookup(dict(recipe, x=1, y=2, z=10)):
+            raise Deferred(100)
+        return service.Result(b'png', time.time()+100)
+
+    monkeypatch.setattr(service, 'serve', serve)
+    assert client.get(URL, headers=headers).content == b'png'
+    assert db.offline_cache_jobs.find_one.call_args.args[0]['_id'] == 'test'
+    assert db.stac_run_manifests.find_one.call_args.args[0] == {
+        '_id': service.selection_id('active', recipe), 'run': 'active', 'blocked': {'$ne': True}
+    }
+    recipe['stac_mode'] = 'calibrated'
+    assert client.get(URL, headers=headers).status_code == 503

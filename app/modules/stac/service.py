@@ -164,18 +164,22 @@ def _manifest(redis, transport, region, historical):
         return dict(selection, recipe=region)
 
 
+def selection_id(run_id, recipe):
+    scope = {
+        k: recipe[k] for k in ('region', 'year', 'month', 'layer', 'period', 'composite_mode', 'visparam')
+    }
+    if recipe['layer'] == 's2_harmonized':
+        scope['tile'] = [recipe[k] for k in ('x', 'y', 'z')]
+    if recipe.get('version') == ADAPTIVE:
+        scope['version'] = ADAPTIVE
+    return fingerprint([run_id, scope])
+
+
 def _selection(redis, transport, recipe, historical, run_id, pins):
     region = {k: v for k, v in recipe.items() if k not in ('x', 'y', 'z')}
     if not run_id:
         return _manifest(redis, transport, region, historical)
-    scope = {
-        k: region[k] for k in ('region', 'year', 'month', 'layer', 'period', 'composite_mode', 'visparam')
-    }
-    if region['layer'] == 's2_harmonized':
-        scope['tile'] = [recipe[k] for k in ('x', 'y', 'z')]
-    if region.get('version') == ADAPTIVE:
-        scope['version'] = ADAPTIVE
-    pin = fingerprint([run_id, scope])
+    pin = selection_id(run_id, recipe)
     saved = pins.find_one({'_id': pin})
     if not saved:
         selection = _manifest(redis, transport, region, historical)
@@ -397,18 +401,26 @@ def _schedule(cache, campaign_id, params):
             raise Unavailable() from None
 
 
-def _previous_tile(cache, recipe):
+def _previous_tile(cache, recipe, lookup=None):
     region, bbox = tile_region(recipe['x'], recipe['y'], recipe['z'])
     old = dict(recipe, version='stac-best-v2', region=region, bbox=bbox)
-    selected = _selection(cache.redis, None, old, old['year'] < datetime.now(timezone.utc).year, None, None)
-    if not selected:
-        return None
-    scenes = for_tile(selected['scenes'], old)
-    result = _read(cache, 'stac:png:' + fingerprint([old, scenes]))
-    return result if result and result.data else None
+
+    def cached(selected):
+        if not selected:
+            return None
+        scenes = for_tile(selected['scenes'], old)
+        result = _read(cache, 'stac:png:' + fingerprint([old, scenes]))
+        return result if result and result.data else None
+
+    current = _selection(cache.redis, None, old, old['year'] < datetime.now(timezone.utc).year, None, None)
+    result = cached(current)
+    if not result and lookup:
+        # A seleção da campanha pode sobreviver ao manifesto regional de seis horas.
+        return cached(lookup(old))
+    return result
 
 
-def serve(params, background=False, run_id=None, pins=None, campaign_id=None):
+def serve(params, background=False, run_id=None, pins=None, campaign_id=None, previous_lookup=None):
     with stac_duration.labels('background' if background else 'interactive').time():
         try:
             if 'stac_mode' in params:
@@ -428,7 +440,7 @@ def serve(params, background=False, run_id=None, pins=None, campaign_id=None):
                         _schedule(cache, campaign_id, params)
                     if recipe.get('version') != ADAPTIVE:
                         raise
-                    result = _previous_tile(cache, recipe)
+                    result = _previous_tile(cache, recipe, previous_lookup)
                     if not result:
                         raise
         except Missing as exc:

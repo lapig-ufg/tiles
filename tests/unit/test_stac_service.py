@@ -477,6 +477,10 @@ def test_adaptive_keeps_monthly_and_previous_png_during_quota_pause(cache, png, 
     monkeypatch.setattr(service, 'SyncTileCache', lambda **kw: nullcontext(cache))
     monkeypatch.setattr(service, 'generate', Mock(side_effect=Deferred(60)))
     assert service.serve(params).data == png
+    cache.redis.delete(*cache.redis.keys('stac:manifest:*'))
+    with pytest.raises(Deferred):
+        service.serve(params)
+    assert service.serve(params, previous_lookup=lambda _: {'scenes': [{'id': 'previous'}]}).data == png
     with pytest.raises(Deferred):
         service.serve(params, background=True)
     with pytest.raises(Deferred):

@@ -1,7 +1,9 @@
 import hmac
+import json
 from datetime import datetime, timezone
 from typing import Literal
 
+from anyio import from_thread
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -14,7 +16,7 @@ from app.cache.metrics import stac_pending
 from app.core import auth
 from app.core.stac_runtime import read_secret
 from app.core.config import logger, settings
-from app.core.mongodb import get_campaigns_collection
+from app.core.mongodb import get_campaigns_collection, get_database
 
 from .errors import Deferred, Unavailable
 
@@ -127,6 +129,27 @@ def require_service(authorization, campaign_id):
         raise HTTPException(403, 'Campanha STAC não habilitada')
 
 
+async def _campaign_selection(campaign_id, recipe):
+    from .service import selection_id
+
+    db = get_database()
+    job = await db.offline_cache_jobs.find_one(
+        {'_id': campaign_id, 'config.source': 'stac', 'status': {'$in': ['running', 'completed']}},
+        {'run_id': 1},
+    )
+    if not job:
+        return None
+    run = job['run_id']
+    pin = await db.stac_run_manifests.find_one(
+        {'_id': selection_id(run, recipe), 'run': run, 'blocked': {'$ne': True}}, {'selection': 1}
+    )
+    if not pin:
+        return None
+    selection = json.loads(pin['selection'])
+    expected = {k: v for k, v in recipe.items() if k not in ('x', 'y', 'z')}
+    return selection if selection['recipe'] == expected else None
+
+
 async def tile_response(request, campaign_id, **params):
     from app.api.layers import _absence_response
 
@@ -157,7 +180,12 @@ async def tile_response(request, campaign_id, **params):
     ):
         raise HTTPException(409, 'Origem incompatível com a comparação')
     try:
-        result = await run_in_threadpool(service.serve, values, campaign_id=campaign_id)
+        def previous_lookup(recipe):
+            return from_thread.run(_campaign_selection, campaign_id, recipe)
+
+        result = await run_in_threadpool(
+            service.serve, values, campaign_id=campaign_id, previous_lookup=previous_lookup
+        )
     except Unavailable as exc:
         raise HTTPException(
             503, 'Origem STAC ocupada', headers={'Retry-After': str(max(1, int(exc.retry_after)))}
