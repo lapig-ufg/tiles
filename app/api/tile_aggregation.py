@@ -1,328 +1,229 @@
-"""
-Sistema de agregação de tiles para reduzir número de requisições
-"""
+"""Agregação de recortes públicos já disponíveis no cache de camadas."""
 import asyncio
+import hashlib
 import io
-from datetime import datetime
-from typing import List
+import json
+import math
+import time
+from datetime import datetime, timezone
+from typing import Literal
 
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Path, Query, Response
 from PIL import Image
-from fastapi import APIRouter, HTTPException, BackgroundTasks, Response, status, Query, Path
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from app.cache.cache_hybrid import tile_cache
+from app.cache.errors import TileLockUnavailable
+from app.cache.keys import build_tile_cache_keys
+from app.cache.sync_cache import InvalidTileError, validate_offline_image
 from app.core.config import logger
+from app.services.tile import latlon_to_tile, tile2goehashBBOX
 
 router = APIRouter(prefix="/aggregation", tags=["Agregação de Tiles"])
+Layer = Literal["landsat", "s2_harmonized"]
+Period = Literal['WET', 'DRY', 'MONTH']
+Composition = Literal['MOSAIC', 'BEST_IMAGE']
+PROFILES = {
+    'landsat': ('landsat-tvi-false', 'landsat-tvi-true', 'landsat-tvi-agri', 'landsat-tvi-ndvi'),
+    's2_harmonized': ('tvi-red', 'tvi-green', 'tvi-rgb', 'tvi-ndvi'),
+}
+PAGE = 16
+TTL = 900
+CAPACITY = asyncio.Semaphore(2)
 
-# Modelos Pydantic para documentação
-class MegatileResponse(BaseModel):
-    """Resposta binária do megatile"""
-    # Nota: Este modelo é apenas para documentação
-    # A resposta real é uma imagem PNG binária
-    pass
-
-@router.get(
-    "/megatile/{layer}/{x}/{y}/{z}",
-    response_class=Response,
-    status_code=status.HTTP_200_OK,
-    summary="Obtém um megatile agregado",
-    description="""
-    Retorna um 'megatile' que combina múltiplos tiles em uma única imagem PNG.
-    
-    **Vantagens:**
-    - Reduz drasticamente o número de requisições HTTP
-    - Melhora performance de carregamento
-    - Otimiza uso de banda
-    
-    **Como funciona:**
-    - Em vez de fazer 16 requisições para um grid 4x4
-    - Faz apenas 1 requisição que retorna todos os tiles combinados
-    - O cliente recorta a imagem localmente
-    
-    **Formato de saída:**
-    - Imagem PNG com tiles organizados em grid
-    - Cada ano é uma linha no grid
-    - Largura: `size * 256` pixels
-    - Altura: `num_anos * size * 256` pixels
-    """,
-    responses={
-        200: {
-            "description": "Imagem PNG contendo o megatile",
-            "content": {
-                "image/png": {
-                    "example": "[Dados binários da imagem PNG]"
-                }
-            },
-            "headers": {
-                "X-Cache": {
-                    "description": "Status do cache (HIT/MISS)",
-                    "schema": {"type": "string"}
-                },
-                "X-Megatile": {
-                    "description": "Indica que é um megatile",
-                    "schema": {"type": "string", "example": "true"}
-                }
-            }
-        },
-        400: {
-            "description": "Parâmetros inválidos",
-            "content": {
-                "application/json": {
-                    "example": {"detail": "Lista de anos inválida"}
-                }
-            }
-        },
-        500: {
-            "description": "Erro ao gerar megatile",
-            "content": {
-                "application/json": {
-                    "example": {"detail": "Falha ao processar tiles"}
-                }
-            }
-        }
-    }
-)
-async def get_megatile(
-    layer: str = Path(..., description="Camada de dados (ex: landsat, sentinel)"),
-    x: int = Path(..., description="Coordenada X base do megatile"),
-    y: int = Path(..., description="Coordenada Y base do megatile"), 
-    z: int = Path(..., ge=0, le=20, description="Nível de zoom"),
-    years: str = Query(..., description="Anos separados por vírgula", example="2020,2021,2022,2023"),
-    size: int = Query(2, ge=1, le=8, description="Tamanho do grid (NxN tiles)"),
-    background_tasks: BackgroundTasks = None
-):
-    """
-    Retorna um 'megatile' que combina múltiplos tiles em uma imagem
-    Reduz drasticamente o número de requisições HTTP
-    
-    Exemplo: Em vez de 16 requisições para um grid 4x4,
-    faz 1 requisição que retorna todos os 16 tiles combinados
-    """
-    year_list = [int(y) for y in years.split(",")]
-    
-    # Gera megatile ou retorna do cache
-    cache_key = f"megatile/{layer}/{x}_{y}_{z}_{years}_{size}"
-    
-    cached = await tile_cache.get_png(cache_key)
-    if cached:
-        return Response(
-            content=cached,
-            media_type="image/png",
-            headers={"X-Cache": "HIT", "X-Megatile": "true"}
-        )
-    
-    # Gera megatile
-    megatile = await _generate_megatile(
-        layer, x, y, z, year_list, size
-    )
-    
-    # Salva em cache em background
-    background_tasks.add_task(
-        tile_cache.set_png, cache_key, megatile
-    )
-    
-    return Response(
-        content=megatile,
-        media_type="image/png",
-        headers={"X-Cache": "MISS", "X-Megatile": "true"}
-    )
-
-async def _generate_megatile(
-    layer: str,
-    base_x: int,
-    base_y: int,
-    z: int,
-    years: List[int],
-    size: int
-) -> bytes:
-    """Gera um megatile combinando múltiplos tiles"""
-    
-    # Tamanho padrão de um tile
-    TILE_SIZE = 256
-    
-    # Cria imagem grande para combinar tiles
-    megatile_size = TILE_SIZE * size * len(years)
-    megatile = Image.new('RGBA', (TILE_SIZE * size, megatile_size))
-    
-    # Coleta todos os tiles necessários
-    tasks = []
-    positions = []
-    
-    for year_idx, year in enumerate(years):
-        for dx in range(size):
-            for dy in range(size):
-                x = base_x + dx
-                y = base_y + dy
-                
-                # Posição no megatile
-                pos_x = dx * TILE_SIZE
-                pos_y = (year_idx * size + dy) * TILE_SIZE
-                
-                positions.append((pos_x, pos_y))
-                
-                # URL do tile individual
-                tile_url = f"/api/layers/{layer}/{x}/{y}/{z}?year={year}"
-                tasks.append(_fetch_tile(tile_url))
-    
-    # Busca todos os tiles em paralelo
-    tiles = await asyncio.gather(*tasks, return_exceptions=True)
-    
-    # Combina tiles na imagem grande
-    for (pos_x, pos_y), tile_data in zip(positions, tiles):
-        if isinstance(tile_data, Exception):
-            logger.warning(f"Falha ao buscar tile: {tile_data}")
-            continue
-            
-        try:
-            tile_img = Image.open(io.BytesIO(tile_data))
-            megatile.paste(tile_img, (pos_x, pos_y))
-        except Exception as e:
-            logger.error(f"Erro ao processar tile: {e}")
-    
-    # Converte para bytes
-    output = io.BytesIO()
-    megatile.save(output, format='PNG', optimize=True)
-    return output.getvalue()
-
-async def _fetch_tile(url: str) -> bytes:
-    """Busca um tile individual"""
-    # Aqui você faria a requisição real
-    # Por simplicidade, retorna um tile dummy
-    return b"dummy_tile_data"
 
 class RegionBounds(BaseModel):
-    """Limites geográficos de uma região"""
-    north: float = Field(..., description="Latitude norte (máxima)", example=-10.5)
-    south: float = Field(..., description="Latitude sul (mínima)", example=-15.5)
-    east: float = Field(..., description="Longitude leste (máxima)", example=-45.0)
-    west: float = Field(..., description="Longitude oeste (mínima)", example=-50.0)
+    north: float = Field(ge=-85.051128, le=85.051128)
+    south: float = Field(ge=-85.051128, le=85.051128)
+    east: float = Field(ge=-180, le=180)
+    west: float = Field(ge=-180, le=180)
+
 
 class SpriteSheetRequest(BaseModel):
-    """Requisição para gerar sprite sheet"""
-    layer: str = Field(..., description="Camada de dados (ex: landsat, sentinel)")
-    region: RegionBounds = Field(..., description="Região geográfica para o sprite sheet")
-    years: List[int] = Field(..., description="Lista de anos a incluir", example=[2020, 2021, 2022, 2023])
-    zoom: int = Field(..., ge=0, le=20, description="Nível de zoom")
+    layer: Layer
+    provider: None = None
+    period: Period | None = None
+    month: int | None = Field(default=None, ge=1, le=12)
+    visparam: str | None = None
+    composite_mode: Composition | None = Field(default=None, alias='compositeMode')
+    region: RegionBounds
+    years: list[StrictInt] = Field(min_length=1, max_length=64)
+    zoom: int = Field(ge=6, le=18)
+
 
 class SpriteSheetResponse(BaseModel):
-    """Resposta da geração de sprite sheet"""
-    sprite_id: str = Field(..., description="ID único do sprite sheet")
-    status: str = Field(..., description="Status da geração")
-    tiles_count: int = Field(..., description="Total de tiles no sprite sheet")
-    estimated_size_mb: float = Field(..., description="Tamanho estimado em MB")
+    sprite_id: str
+    status: str
+    tiles_count: int
+    estimated_size_mb: float
 
-@router.post(
-    "/sprites/generate",
-    response_model=SpriteSheetResponse,
-    status_code=status.HTTP_202_ACCEPTED,
-    summary="Gera sprite sheet de tiles",
-    description="""
-    Inicia a geração de um sprite sheet contendo todos os tiles de uma região e período.
-    
-    **O que é um Sprite Sheet?**
-    - Arquivo único contendo múltiplos tiles
-    - Cliente baixa apenas 1 arquivo grande
-    - Recortes são feitos localmente
-    
-    **Vantagens:**
-    - Ideal para regiões pequenas/médias
-    - Reduz latência de rede
-    - Permite cache offline
-    
-    **Processo:**
-    1. Cliente solicita geração do sprite sheet
-    2. Servidor processa em background
-    3. Cliente consulta status via sprite_id
-    4. Quando pronto, baixa o arquivo completo
-    
-    **Limitações:**
-    - Máximo 1000 tiles por sprite sheet
-    - Tempo de processamento proporcional ao tamanho
-    """,
-    responses={
-        202: {
-            "description": "Geração iniciada com sucesso",
-            "content": {
-                "application/json": {
-                    "example": {
-                        "sprite_id": "landsat_10_2345_5678_2350_5683_2020_2021_2022_2023",
-                        "status": "generating",
-                        "tiles_count": 240,
-                        "estimated_size_mb": 24.0
-                    }
-                }
-            }
-        },
-        400: {
-            "description": "Parâmetros inválidos",
-            "content": {
-                "application/json": {
-                    "example": {"detail": "Região muito grande para sprite sheet"}
-                }
-            }
-        }
-    }
-)
-async def generate_sprite_sheet(
-    body: SpriteSheetRequest,
-    background_tasks: BackgroundTasks
-):
-    """
-    Gera um sprite sheet com todos os tiles de uma região/período
-    Cliente baixa 1 arquivo e faz recortes localmente
-    """
-    from app.services.tile import latlon_to_tile
-    
-    # Extrai dados do body
-    layer = body.layer
+
+def _years(years):
+    if (not years or len(years) != len(set(years))
+            or any(not 1972 <= year <= datetime.now(timezone.utc).year for year in years)):
+        raise HTTPException(400, "Anos repetidos ou fora da faixa de aquisição")
+
+
+def _plan(layer, x, y, z, width, height, years, limit, period, month, visparam, mode):
+    _years(years)
+    if (min(x, y) < 0 or x + width > 2 ** z or y + height > 2 ** z
+            or width * height * len(years) > limit):
+        raise HTTPException(400, "Região ou quantidade de recortes inválida")
+    landsat = layer == 'landsat'
+    if visparam is not None and visparam not in PROFILES[layer]:
+        raise HTTPException(400, 'Perfil incompatível com a camada')
+    if mode and not landsat:
+        raise HTTPException(400, 'Composição exclusiva do Landsat')
+    period = period or ('MONTH' if landsat else 'WET')
+    month = month or datetime.now(timezone.utc).month
+    visparam = visparam or PROFILES[layer][0]
+    mode = (mode or 'BEST_IMAGE') if landsat else None
+    return [[layer, col, row, z, year, month, period, visparam, mode] for year in years
+            for row in range(y, y + height) for col in range(x, x + width)]
+
+
+async def _fetch_tile(layer, x, y, z, year, month, period, visparam, mode):
+    keys = build_tile_cache_keys(
+        layer=layer, period=period, year=year, month=month, visparam=visparam,
+        geohash=tile2goehashBBOX(x, y, z)[0], z=z, x=x, y=y,
+        composite_mode=mode,
+    )
+    for key in (keys.png, *keys.legacy_pngs):
+        data = await tile_cache.get_png(key)
+        if data:
+            return data
+    raise HTTPException(409, "Recorte indisponível. Prepare a camada antes de agregar.")
+
+
+def _compose(tiles, columns):
+    image = Image.new('RGBA', (256 * columns, 256 * math.ceil(len(tiles) / columns)))
+    for i, data in enumerate(tiles):
+        try:
+            validate_offline_image(data)
+            with Image.open(io.BytesIO(data)) as tile:
+                if tile.size != (256, 256):
+                    raise ValueError()
+                image.paste(tile.convert('RGBA'), (i % columns * 256, i // columns * 256))
+        except (InvalidTileError, ValueError, OSError) as exc:
+            raise HTTPException(409, "Recorte sem pixels válidos ou corrompido") from exc
+    output = io.BytesIO()
+    image.save(output, 'PNG')
+    return output.getvalue()
+
+
+async def _sheet(plan, columns):
+    async with CAPACITY:
+        tiles = []
+        for start in range(0, len(plan), 4):
+            tiles.extend(await asyncio.gather(*(_fetch_tile(*cell) for cell in plan[start:start + 4])))
+        # A composição perde a validade se qualquer imagem de origem mudar.
+        fingerprint = hashlib.sha256(bytes([columns]) + b''.join(hashlib.sha256(t).digest() for t in tiles)).hexdigest()
+        key = 'aggregates/v2/' + fingerprint + '.png'
+        data = await tile_cache.get_png(key)
+        if data:
+            return data, 'HIT'
+        data = await asyncio.to_thread(_compose, tiles, columns)
+        if len(data) <= tile_cache.MAX_TILE_BYTES:
+            await tile_cache.set_png(key, data, ttl=TTL)
+        return data, 'MISS'
+
+
+@router.get('/megatile/{layer}/{x}/{y}/{z}', response_class=Response)
+async def get_megatile(layer: Layer, x: int, y: int, z: int = Path(ge=6, le=18),
+                       years: str = Query(max_length=319, pattern=r'^\d{4}(,\d{4})*$'),
+                       size: int = Query(2, ge=1, le=8),
+                       period: Period | None = None, month: int | None = Query(None, ge=1, le=12),
+                       visparam: str | None = None, provider: None = Query(None),
+                       composite_mode: Composition | None = Query(None, alias='compositeMode')):
+    plan = _plan(layer, x, y, z, size, size, list(map(int, years.split(','))), 64,
+                 period, month, visparam, composite_mode)
+    data, hit = await _sheet(plan, size)
+    return Response(data, media_type='image/png', headers={'X-Cache': hit, 'X-Megatile': 'true'})
+
+
+def _key(sprite_id):
+    return 'sprite/v3/' + sprite_id
+
+
+async def _generate_sprite_sheet(sprite_id, plan):
+    key = _key(sprite_id)
+    try:
+        async with tile_cache.tile_lock(key):
+            current = await tile_cache.get_meta(key)
+            if current and current['status'] == 'completed' and current['expires'] > time.time():
+                return
+            try:
+                pages = []
+                for start in range(0, len(plan), PAGE):
+                    cells = plan[start:start + PAGE]
+                    data, _ = await _sheet(cells, min(4, len(cells)))
+                    pages.append({'url': f'/api/aggregation/sprites/{sprite_id}/{len(pages)}.png',
+                                  'columns': min(4, len(cells)), 'cells': cells,
+                                  'sha256': hashlib.sha256(data).hexdigest()})
+                await tile_cache.set_meta(key, dict(status='completed', pages=pages, url=pages[0]['url'],
+                                                    expires=time.time() + TTL), ttl=TTL)
+            except Exception:
+                logger.warning('Agregação de recortes indisponível')
+                await tile_cache.set_meta(key, dict(status='failed', expires=time.time() + TTL), ttl=TTL)
+    except TileLockUnavailable:
+        return
+
+
+async def _invalidate(sprite_id, entry):
+    key = _key(sprite_id)
+    try:
+        async with tile_cache.tile_lock(key):
+            if await tile_cache.get_meta(key) == entry:
+                await tile_cache.set_meta(key, dict(status='failed', expires=time.time() + TTL), ttl=TTL)
+    except TileLockUnavailable as exc:
+        raise HTTPException(503, 'Composição ocupada') from exc
+
+
+@router.post('/sprites/generate', status_code=202, response_model=SpriteSheetResponse)
+async def generate_sprite_sheet(body: SpriteSheetRequest, background_tasks: BackgroundTasks):
     region = body.region
-    years = body.years
-    zoom = body.zoom
-    
-    # Calcula tiles necessários
-    x_min, y_max = latlon_to_tile(region.south, region.west, zoom)
-    x_max, y_min = latlon_to_tile(region.north, region.east, zoom)
-    
-    # Validação de tamanho
-    tiles_count = (x_max - x_min + 1) * (y_max - y_min + 1) * len(years)
-    if tiles_count > 1000:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Região muito grande para sprite sheet. Total de tiles: {tiles_count} (máximo: 1000)"
-        )
-    
-    sprite_id = f"{layer}_{zoom}_{x_min}_{y_min}_{x_max}_{y_max}_{'_'.join(map(str, years))}"
-    
-    # Adiciona geração em background
-    background_tasks.add_task(
-        _generate_sprite_sheet,
-        sprite_id, layer, x_min, y_min, x_max, y_max, zoom, years
-    )
-    
-    return SpriteSheetResponse(
-        sprite_id=sprite_id,
-        status="generating",
-        tiles_count=tiles_count,
-        estimated_size_mb=tiles_count * 0.1
-    )
+    if region.south >= region.north or region.west >= region.east:
+        raise HTTPException(400, 'Extensão geográfica inválida')
+    x, bottom = latlon_to_tile(region.south, region.west, body.zoom)
+    right, y = latlon_to_tile(region.north, region.east, body.zoom)
+    right = min(right, 2 ** body.zoom - 1)
+    plan = _plan(body.layer, x, y, body.zoom, right - x + 1, bottom - y + 1, body.years, 1000,
+                 body.period, body.month, body.visparam, body.composite_mode)
+    sprite_id = hashlib.sha256(json.dumps(plan).encode()).hexdigest()
+    key = _key(sprite_id)
+    try:
+        async with tile_cache.tile_lock(key):
+            current = await tile_cache.get_meta(key)
+            if not current or current['expires'] <= time.time() or current['status'] == 'failed':
+                current = dict(status='generating', expires=time.time() + 120)
+                await tile_cache.set_meta(key, current, ttl=120)
+                background_tasks.add_task(_generate_sprite_sheet, sprite_id, plan)
+    except TileLockUnavailable as exc:
+        raise HTTPException(503, 'Composição ocupada') from exc
+    return SpriteSheetResponse(sprite_id=sprite_id, status=current['status'],
+                               tiles_count=len(plan), estimated_size_mb=len(plan) * 0.1)
 
-async def _generate_sprite_sheet(
-    sprite_id: str,
-    layer: str,
-    x_min: int, y_min: int,
-    x_max: int, y_max: int,
-    zoom: int,
-    years: List[int]
-):
-    """Gera sprite sheet em background"""
-    logger.info(f"Gerando sprite sheet {sprite_id}")
-    
-    # Aqui implementaria a geração real
-    # Salvaria no S3 para download posterior
-    
-    await tile_cache.set_meta(f"sprite/{sprite_id}", {
-        "status": "completed",
-        "url": f"/sprites/{sprite_id}.png",
-        "generated_at": datetime.now().isoformat()
-    })
+
+@router.get('/sprites/{sprite_id}/status')
+async def sprite_status(sprite_id: str = Path(pattern='^[0-9a-f]{64}$')):
+    entry = await tile_cache.get_meta(_key(sprite_id))
+    if not entry or entry['expires'] <= time.time():
+        raise HTTPException(404, 'Composição expirada ou inexistente')
+    return entry
+
+
+@router.get('/sprites/{sprite_id}/{page}.png', response_class=Response)
+async def sprite_page(sprite_id: str = Path(pattern='^[0-9a-f]{64}$'), page: int = Path(ge=0)):
+    entry = await sprite_status(sprite_id)
+    if page >= len(entry.get('pages', [])):
+        raise HTTPException(404, 'Página indisponível')
+    item = entry['pages'][page]
+    try:
+        data, hit = await _sheet(item['cells'], item['columns'])
+        if hashlib.sha256(data).hexdigest() != item['sha256']:
+            raise HTTPException(409, 'As imagens de origem mudaram')
+    except HTTPException as exc:
+        if exc.status_code == 409:
+            await _invalidate(sprite_id, entry)
+        raise
+    return Response(data, media_type='image/png', headers={'X-Cache': hit})
