@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 
 from dynaconf import Dynaconf
@@ -7,9 +8,13 @@ from loguru import logger
 from app.core.stac_runtime import configure as configure_stac
 from app.core.otel import setup_otel_logging, create_loguru_otel_sink
 
+_LINE_BREAKS = re.compile(r"[\r\n\v\f\x1b\x85\u2028\u2029]")
 
-def _inject_request_id(record):
-    """Enriquece todos os records Loguru com `extra["request_id"]`.
+
+def _prepare_record(record):
+    """Enriquece todos os records Loguru com `extra["request_id"]` e mantém cada um em uma linha.
+
+    Quebras de linha vindas da requisição criariam linhas de log falsas.
 
     Valor default `-` quando fora de contexto de request (ex: lifespan,
     warm-up). Dentro de request, vem do `RequestIdMiddleware`.
@@ -19,9 +24,10 @@ def _inject_request_id(record):
         record["extra"]["request_id"] = request_id_var.get()
     except Exception:
         record["extra"]["request_id"] = "-"
+    record["message"] = _LINE_BREAKS.sub(lambda found: repr(found[0])[1:-1], record["message"])
 
 
-logger = logger.patch(_inject_request_id)
+logger.configure(patcher=_prepare_record)
 
 
 def start_logger():

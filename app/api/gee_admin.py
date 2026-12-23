@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
+from app.core.auth import SuperAdminRequired
 from app.core.config import logger
 
-router = APIRouter(prefix="/admin/gee")
+router = APIRouter(prefix="/admin/gee", dependencies=[SuperAdminRequired])
 
 
 def _get_pool():

@@ -238,7 +238,7 @@ async def health_light():
 
 @app.get("/health", include_in_schema=False)
 async def health_check():
-    """Health check endpoint with comprehensive service validation"""
+    """Estado de cada dependência. A rota é pública: o detalhe das falhas vai só para o log."""
     health_status = {
         "status": "healthy",
         "services": {
@@ -254,16 +254,13 @@ async def health_check():
     
     # 1. Verificar cache (Redis/Valkey)
     try:
-        stats = await tile_cache.get_stats()
+        await tile_cache.get_stats()
         health_status["services"]["cache"] = {
-            "status": "healthy",
-            "redis_keys": stats["redis"]["total_keys"],
-            "memory_usage": stats["redis"]["used_memory_human"]
+            "status": "healthy"
         }
     except Exception as e:
         health_status["services"]["cache"] = {
-            "status": "unhealthy",
-            "error": str(e)
+            "status": "unhealthy"
         }
         errors.append(f"Cache: {str(e)}")
     
@@ -274,19 +271,16 @@ async def health_check():
             # Tenta fazer um ping no MongoDB
             await mongodb.client.admin.command('ping')
             health_status["services"]["mongodb"] = {
-                "status": "healthy",
-                "database": mongodb.database.name
+                "status": "healthy"
             }
         else:
             health_status["services"]["mongodb"] = {
-                "status": "unhealthy",
-                "error": "MongoDB client not initialized"
+                "status": "unhealthy"
             }
             errors.append("MongoDB: Client not initialized")
     except Exception as e:
         health_status["services"]["mongodb"] = {
-            "status": "unhealthy",
-            "error": str(e)
+            "status": "unhealthy"
         }
         errors.append(f"MongoDB: {str(e)}")
     
@@ -298,45 +292,37 @@ async def health_check():
             test_image = ee.Image(1)
             test_image.getInfo()
             health_status["services"]["gee"] = {
-                "status": "healthy",
-                "initialized": True
+                "status": "healthy"
             }
         else:
             health_status["services"]["gee"] = {
-                "status": "unhealthy",
-                "error": "GEE not initialized"
+                "status": "unhealthy"
             }
             errors.append("GEE: Not initialized")
     except Exception as e:
         health_status["services"]["gee"] = {
-            "status": "unhealthy",
-            "error": str(e)
+            "status": "unhealthy"
         }
         errors.append(f"GEE: {str(e)}")
     
     # 4. Verificar S3/MinIO
     try:
         s3_client = await tile_cache._ensure_s3_client()
-        response = await s3_client.list_buckets()
-        bucket_exists = any(b['Name'] == tile_cache.s3_bucket for b in response['Buckets'])
+        await s3_client.list_buckets()
 
         health_status["services"]["s3"] = {
-            "status": "healthy",
-            "endpoint": tile_cache.s3_endpoint,
-            "bucket": tile_cache.s3_bucket,
-            "bucket_exists": bucket_exists
+            "status": "healthy"
         }
     except Exception as e:
         health_status["services"]["s3"] = {
-            "status": "unhealthy",
-            "error": str(e)
+            "status": "unhealthy"
         }
         errors.append(f"S3: {str(e)}")
     
     # Determinar status geral
     if errors:
         health_status["status"] = "unhealthy"
-        health_status["errors"] = errors
+        logger.error(f"Health check failed: {errors}")
         return JSONResponse(
             status_code=503,
             content=health_status

@@ -117,7 +117,9 @@ class KeycloakGateway:
         roles = access.get("roles") if isinstance(access, dict) else None
         admin = isinstance(roles, list) and ADMIN_ROLE in roles
         readable = READ.get(scope["method"])
-        service = SERVICE.get(scope["method"]) if claims["azp"] in self.config.services else None
+        # Um usuário também pode receber token emitido para o client: só a conta de serviço conta.
+        own_account = claims.get("preferred_username") == f"service-account-{claims['azp'].lower()}"
+        service = SERVICE.get(scope["method"]) if own_account and claims["azp"] in self.config.services else None
         if not admin and not any(rule and rule.fullmatch(path) for rule in (readable, service)):
             raise HTTPException(403, "Operação restrita à administração", headers=PRIVATE_HEADERS)
         return Principal(claims["azp"], subject, admin)

@@ -110,7 +110,7 @@ Toda rota de `/api/...` tem equivalente em `/api/v2/...`, inclusive as imagens, 
 | Variável | Descrição | Valor Padrão |
 |----------|-----------|---------------|
 | **TILES_V2_CLIENTS** | Clients (`azp`) aceitos na V2 | `tvi-app,tvi-api` |
-| **TILES_V2_SERVICE_CLIENTS** | Clients que podem enfileirar seleções do BDC e séries STAC (`POST`) | `tvi-api` |
+| **TILES_V2_SERVICE_CLIENTS** | Clients cuja conta de serviço pode enfileirar seleções do BDC e séries STAC (`POST`) | `tvi-api` |
 | **TILES_V2_AUDIENCES** | Audiências aceitas (`aud`) | `tvi-api,imagery-v2-api` |
 | **TILES_V1_PUBLIC** | `false` fecha a V1 e a documentação; restam `/health/light` e `/metrics` | `true` |
 | **TILES_KEYCLOAK_CLIENT_ID** | Client confidencial usado pelo tiles ao chamar a `tvi-api` | `tiles-api` |

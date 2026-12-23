@@ -3,6 +3,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from app.core.auth import SuperAdminRequired
 from app.utils.capabilities import get_capabilities_provider
 
 logger = logging.getLogger(__name__)
@@ -216,7 +217,7 @@ async def get_available_years(collection_name: str):
         detail=f"Collection '{collection_name}' not found"
     )
 
-@router.get("/admin/refresh")
+@router.get("/admin/refresh", dependencies=[SuperAdminRequired])
 async def refresh_capabilities():
     """
     Refresh capabilities cache.

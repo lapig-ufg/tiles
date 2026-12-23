@@ -110,15 +110,16 @@ def test_administracao_dispensa_as_credenciais_da_v1(build, keys, method, path, 
 
 def test_token_unico_substitui_o_segredo_do_bdc(build, keys):
     client = build()
-    service = bearer(token(keys, azp="tvi-api"))
+    service = bearer(token(keys, azp="tvi-api", preferred_username="service-account-tvi-api"))
     assert client.post("/api/v2/bdc/selection-jobs", headers=service).status_code == 200
     assert client.post("/api/bdc/selection-jobs", headers=service).status_code in (401, 503)
 
 
-def test_usuario_nao_enfileira_trabalho_diretamente(build, keys):
+@pytest.mark.parametrize("claims", [{}, {"azp": "tvi-api", "preferred_username": "ana"}])
+def test_usuario_nao_enfileira_trabalho_diretamente(build, keys, claims):
     client = build()
     for path in ("bdc/selection-jobs", "layers/stac/series/context"):
-        assert client.post(f"/api/v2/{path}", headers=bearer(token(keys))).status_code == 403
+        assert client.post(f"/api/v2/{path}", headers=bearer(token(keys, **claims))).status_code == 403
 
 
 def test_consulta_de_cors_dispensa_token_sem_alcancar_a_rota(build):

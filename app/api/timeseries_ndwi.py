@@ -19,6 +19,7 @@ from app.services.timeseries_service import (
     process_gee_region_data,
     process_precipitation_data,
 )
+from app.core.config import logger
 from app.utils.ee_compute import compute_parallel
 from app.utils.smoothing.config import Satellite
 
@@ -70,9 +71,11 @@ async def timeseries_ndwi_landsat(
 
     except ee.EEException as e:
         _handle_ee_quota_error(e)
-        raise HTTPException(status_code=500, detail=f"Error fetching data from Earth Engine: {str(e)}")
+        logger.exception("Falha do Earth Engine na série temporal")
+        raise HTTPException(status_code=500, detail="Error fetching data from Earth Engine") from e
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"An unexpected error occurred: {str(e)}")
+        logger.exception("Falha na série temporal")
+        raise HTTPException(status_code=500, detail="An unexpected error occurred") from e
 
 
 @router.get("/modis/{lat}/{lon}")
@@ -106,9 +109,11 @@ async def timeseries_ndwi_modis(
 
     except ee.EEException as e:
         _handle_ee_quota_error(e)
-        raise HTTPException(status_code=500, detail=f"Error fetching data from Earth Engine: {str(e)}")
+        logger.exception("Falha do Earth Engine na série temporal")
+        raise HTTPException(status_code=500, detail="Error fetching data from Earth Engine") from e
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"An unexpected error occurred: {str(e)}")
+        logger.exception("Falha na série temporal")
+        raise HTTPException(status_code=500, detail="An unexpected error occurred") from e
 
 
 @router.get("/sentinel2/{lat}/{lon}")
@@ -166,6 +171,8 @@ async def timeseries_ndwi_sentinel2(
 
     except ee.EEException as e:
         _handle_ee_quota_error(e)
-        raise HTTPException(status_code=500, detail=f"Error fetching data from Earth Engine: {str(e)}")
+        logger.exception("Falha do Earth Engine na série temporal")
+        raise HTTPException(status_code=500, detail="Error fetching data from Earth Engine") from e
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"An unexpected error occurred: {str(e)}")
+        logger.exception("Falha na série temporal")
+        raise HTTPException(status_code=500, detail="An unexpected error occurred") from e

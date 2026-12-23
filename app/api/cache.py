@@ -15,7 +15,7 @@ from app.cache.cache_hybrid import tile_cache
 from app.cache.cache_warmer import (
     CacheWarmer, LoadingPattern, schedule_warmup_task, analyze_usage_patterns_task
 )
-from app.core.auth import SuperAdminRequired
+from app.core.auth import SuperAdminRequired, from_foreign_page, password_matches
 from app.core.config import logger, settings
 from app.core.mongodb import get_points_collection, get_campaigns_collection
 from app.tasks.cache_operations import (
@@ -1322,14 +1322,15 @@ async def _validate_ws_auth(ws: WebSocket) -> bool:
     Aceita:
     - Query params: ws://...?username=<user>&password=<pass>
     - Header: Authorization: Basic base64(user:pass)
-    - Sem credenciais se ambiente é desenvolvimento
+    - Sem credenciais quando TILES_ENV é explicitamente `development`
     """
     from app.core.mongodb import get_database
-    import hashlib as _hashlib
 
-    # Dev mode — sem autenticação se TILES_ENV != production
-    if settings.get("TILES_ENV", "development") != "production":
+    if settings.get("TILES_ENV") == "development":
         return True
+
+    if from_foreign_page(ws.headers):
+        return False
 
     # Tentar extrair credenciais
     username = ws.query_params.get("username", "")
@@ -1366,10 +1367,7 @@ async def _validate_ws_auth(ws: WebSocket) -> bool:
         if user.get("role") != "super-admin" and user.get("type") != "admin":
             return False
 
-        # Verificar senha (plain text ou SHA256)
-        stored = user.get("password", "")
-        hashed = _hashlib.sha256(password.encode()).hexdigest()
-        return password == stored or hashed == stored
+        return password_matches(user.get("password"), password)
 
     except Exception as e:
         logger.error(f"WebSocket auth error: {e}")

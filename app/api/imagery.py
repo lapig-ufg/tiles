@@ -44,7 +44,12 @@ from app.visualization.vis_params_loader import get_visparams, generate_landsat_
 CATALOG_TTL = 12 * 3600          # 12 horas para cache de catálogo
 LAYERS = {"s2_harmonized", "landsat"}
 MAX_DATE_RANGE_DAYS = 540        # 18 meses
-IMAGE_ID_PATTERN = re.compile(r"^[A-Za-z0-9/_\-]+$")
+# O imageId vai para ee.Image com a credencial do serviço, que também lê assets privados: só o catálogo
+# público de cada camada é aceito.
+IMAGE_ID_PATTERNS = {
+    "s2_harmonized": re.compile(r"COPERNICUS/S2(?:_[A-Z_]+)?/[A-Za-z0-9_\-]+"),
+    "landsat": re.compile(r"LANDSAT/L[A-Z]0[1-9]/C02/T[12](?:_[A-Z0-9]+)?/[A-Za-z0-9_\-]+"),
+}
 MIN_ZOOM, MAX_ZOOM = 3, 18
 
 # Propriedades por coleção
@@ -87,9 +92,9 @@ def _validate_date_range(start: str, end: str) -> tuple[datetime, datetime]:
     return dt_start, dt_end
 
 
-def _validate_image_id(image_id: str) -> str:
-    if not IMAGE_ID_PATTERN.match(image_id):
-        raise HTTPException(400, f"imageId contém caracteres inválidos: {image_id}")
+def _validate_image_id(layer: str, image_id: str) -> str:
+    if not IMAGE_ID_PATTERNS[layer].fullmatch(image_id):
+        raise HTTPException(400, "imageId não pertence ao catálogo desta camada")
     return image_id
 
 
@@ -414,7 +419,7 @@ async def image_tile(
 ):
     _validate_layer(layer)
     _check_zoom(z)
-    _validate_image_id(imageId)
+    _validate_image_id(layer, imageId)
 
     # Default visparam por layer
     if visparam is None:
