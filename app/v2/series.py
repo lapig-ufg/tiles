@@ -8,7 +8,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from app.v2 import manifest_contract as contract
-from app.v2.manifest_store import immutable, require_ready_snapshot, snapshot_key
+from app.v2.manifest_store import pin_configuration, require_ready_snapshot, snapshot_key
 from app.v2.revocations import revoked
 from app.v2.science_runtime import background_traffic
 
@@ -17,7 +17,7 @@ QUEUE_SLOTS = 128
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
-def ensure(db, campaign, point, product, data):
+def ensure(db, campaign, point, product, data, *, publish):
     contract.fields(data, "snapshotId", "configuration")
     config = data["configuration"]
     contract.check(isinstance(config, dict))
@@ -31,8 +31,7 @@ def ensure(db, campaign, point, product, data):
         {"_id.campaignId": campaign, "_id.digest": {"$in": list(pages["pages"].values())},
          "points.pointId": point}, {"points.$": 1}, max_time_ms=2500)
     contract.check(page, 404)
-    immutable(db.configurations, {"campaignId": campaign, "configVersion": config["configVersion"]},
-              {"configuration": config})
+    pin_configuration(db, campaign, config, publish=publish)
     key = contract.fingerprint(["point-series-v1", campaign, point, product, data])
     now = datetime.now(timezone.utc)
     seed = dict(campaignId=campaign, pointId=point, product=product, initialYear=config["initialYear"],

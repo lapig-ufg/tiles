@@ -670,3 +670,44 @@ def test_root_tile_allows_replaying_admitted_two_row_view_after_budget_is_full(a
     denied = client.put(path, json=view(21))
     assert denied.status_code == 409 and denied.json()["detail"]["code"] == "derived_budget_exhausted"
     assert db.derived_budgets.find_one({"_id": root}) == budget
+
+
+def science_requests(client, campaign, snapshot):
+    """Os dois pedidos que fixam a configuração de uma versão."""
+    base = f"/api/v2/campaigns/{campaign}/points/p/"
+
+    def resolution(configuration):
+        data = {"configuration": configuration, "snapshotId": snapshot, "year": 2024, "period": "WET"}
+        return client.put(base + "resolutions/" + resolution_key(campaign, "p", data), json=data)
+
+    def series(configuration):
+        return client.put(base + "series/landsat-ndvi", json={"configuration": configuration, "snapshotId": snapshot})
+
+    return resolution, series
+
+
+@pytest.mark.parametrize("first", [0, 1])
+def test_only_publisher_pins_campaign_configuration(api, keys, first):
+    client, db = api
+
+    def scope(value):
+        client.headers.update(bearer(token(keys, scope=value)))
+
+    scope("cache:write imagery:read")
+    snapshot = install_snapshot(client, "pinned", [{"index": 0, "pointId": "p", "lon": 0.17, "lat": -0.17}])
+    requests = science_requests(client, "pinned", snapshot)
+
+    scope("imagery:read")
+    for request in requests:
+        assert request(config()).status_code == 409
+    assert not any(db[name].count_documents({}) for name in ("configurations", "references", "series", "resolutions"))
+
+    scope("cache:write imagery:read")
+    assert requests[first](config()).status_code == 200
+    assert db.configurations.count_documents({}) == 1
+
+    scope("imagery:read")
+    for request in requests:
+        assert request(config()).status_code == 200
+        assert request(dict(config(), zoomLevel=11)).status_code == 409
+    assert db.configurations.find_one({})["configuration"] == config()

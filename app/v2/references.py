@@ -11,7 +11,7 @@ from app.v2.revocations import revoked
 from app.v2 import manifest_contract as contract
 from app.v2.coverage import center, window
 from app.v2.lease import DependencyBusy, Heartbeat, verify_checkpoint, wake_waiters
-from app.v2.manifest_store import immutable, require_ready_snapshot, snapshot_key
+from app.v2.manifest_store import immutable, pin_configuration, require_ready_snapshot, snapshot_key
 
 MAX_DERIVED_REGIONS = 4
 MAX_DERIVED_VIEWS = 16
@@ -20,7 +20,7 @@ MAX_DERIVED_REGION_LOOKUPS = 32
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
-def resolve(db, campaign, point_id, key, data):
+def resolve(db, campaign, point_id, key, data, *, publish):
     contract.check(not revoked(db, campaign, point_id), 404)
     config = data["configuration"]
     digest = contract.fingerprint(data)
@@ -38,11 +38,7 @@ def resolve(db, campaign, point_id, key, data):
         max_time_ms=2500,
     )
     contract.check(page is not None, 404)
-    immutable(
-        db.configurations,
-        {"campaignId": campaign, "configVersion": config["configVersion"]},
-        {"configuration": config},
-    )
+    pin_configuration(db, campaign, config, publish=publish)
     point = {k: page["points"][0][k] for k in ("lat", "lon")}
     period = {k: data[k] for k in ("year", "period", "month") if k in data}
     identity = ensure_reference(db, campaign, point_id, point, period, config, interactive=True)

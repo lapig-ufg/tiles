@@ -9,11 +9,16 @@ import rfc8785
 from fastapi import APIRouter, HTTPException, Request, Response
 
 from app.v2 import manifest_contract as contract
-from app.v2.auth import Operation, require
+from app.v2.auth import Operation, ServicePrincipal, require
 from app.v2.manifest_routes import body, numeric, scope
 
-router = APIRouter(prefix="/api/v2", dependencies=[require(Operation.IMAGERY_READ)])
+READER = require(Operation.IMAGERY_READ)
+router = APIRouter(prefix="/api/v2", dependencies=[READER])
 CAMPAIGN = "/campaigns/{campaign:path}"
+
+
+def publishes(principal):
+    return Operation.CACHE_WRITE.value in principal.scopes
 
 
 def identifiers(request, tile=False):
@@ -133,7 +138,7 @@ async def catalog(request: Request, source: str):
 
 
 @router.put(CAMPAIGN + "/points/{point:path}/resolutions/{key}")
-async def resolve(request: Request, campaign: str, point: str, key: str):
+async def resolve(request: Request, campaign: str, point: str, key: str, reader: ServicePrincipal = READER):
     campaign, point = identifiers(request)
     scope(campaign)
     contract.check(contract.routable(point) and contract.matches(key, contract.DIGEST))
@@ -158,7 +163,8 @@ async def resolve(request: Request, campaign: str, point: str, key: str):
     from app.v2 import references
 
     return await execute(
-        request, lambda runtime, _: references.resolve(runtime.store.connect(), campaign, point, key, data)
+        request, lambda runtime, _: references.resolve(
+            runtime.store.connect(), campaign, point, key, data, publish=publishes(reader))
     )
 
 
@@ -204,13 +210,15 @@ async def tile(request: Request, campaign: str, identity: str, profile: str, z: 
     return Response(data, media_type="image/png")
 
 @router.put(CAMPAIGN + "/points/{point:path}/series/{product}")
-async def request_series(request: Request, campaign: str, point: str, product: str):
+async def request_series(request: Request, campaign: str, point: str, product: str,
+                         reader: ServicePrincipal = READER):
     from app.v2 import series
     campaign, point = identifiers(request)
     scope(campaign)
     contract.check(product in series.PRODUCTS)
     data = await body(request, 8192)
-    return await execute(request, lambda runtime, _: series.ensure(runtime.store.connect(), campaign, point, product, data))
+    return await execute(request, lambda runtime, _: series.ensure(
+        runtime.store.connect(), campaign, point, product, data, publish=publishes(reader)))
 
 
 @router.get(CAMPAIGN + "/points/{point:path}/series/{key}")

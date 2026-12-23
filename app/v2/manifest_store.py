@@ -100,6 +100,16 @@ def immutable(collection, key, doc):
         check(all(existing.get(k) == v for k, v in doc.items()), 409)
 
 
+def pin_configuration(db, campaign, config, *, publish):
+    """Fixa a configuração da versão ou, sem direito de publicar, exige que seja a já fixada."""
+    key = {"campaignId": campaign, "configVersion": config["configVersion"]}
+    if publish:
+        immutable(db.configurations, key, {"configuration": config})
+        return
+    pinned = db.configurations.find_one({"_id": key}, {"configuration": 1})
+    check(pinned is not None and pinned["configuration"] == config, 409)
+
+
 def snapshot_key(campaign, snapshot):
     return {"campaignId": campaign, "snapshotId": snapshot}
 

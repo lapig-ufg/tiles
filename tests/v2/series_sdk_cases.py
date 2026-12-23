@@ -52,7 +52,7 @@ def test_series_sdk_http_equivalence(api, sdk, valkey, keys, monkeypatch, produc
     configuration = dict(config(), initialYear=1988, finalYear=2026)
     data = dict(configuration=configuration, snapshotId=snapshot)
     base = "/api/v2/campaigns/alpha/points/point/series/"
-    client.headers.update(bearer(token(keys, scope="imagery:read")))
+    client.headers.update(bearer(token(keys, scope="cache:write imagery:read")))
     assert client.put(base + product, json={**data, "lat": 9}).status_code == 422
     assert client.put(base.replace("/point/", "/other/") + product, json=data).status_code == 404
     intent = client.put(base + product, json=data)
