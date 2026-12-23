@@ -103,6 +103,27 @@ cp .env.example .env
 - `GET /api/cache/stats` - Estatísticas do cache
 - `GET /health` - Health check
 
+### API V2: token do Keycloak em todos os endpoints
+
+Toda rota de `/api/...` tem equivalente em `/api/v2/...`, inclusive as imagens, e a V2 só responde a um token válido do Keycloak do LAPIG (`Authorization: Bearer`). A leitura de tiles, cenas, séries e catálogo é liberada aos clients autorizados; os pedidos que enfileiram trabalho (`POST bdc/selection-jobs` e `POST layers/stac/series/context`) ficam restritos à conta de serviço da `tvi-api`; as demais operações exigem o papel `tvi_super_admin`. As respostas saem com `Cache-Control: private, no-store`, para que nenhum proxy as compartilhe; no Traefik, a V2 usa o roteador `tiles-v2`, sem o middleware de cache público.
+
+| Variável | Descrição | Valor Padrão |
+|----------|-----------|---------------|
+| **TILES_V2_CLIENTS** | Clients (`azp`) aceitos na V2 | `tvi-app,tvi-api` |
+| **TILES_V2_SERVICE_CLIENTS** | Clients que podem enfileirar seleções do BDC e séries STAC (`POST`) | `tvi-api` |
+| **TILES_V2_AUDIENCES** | Audiências aceitas (`aud`) | `tvi-api,imagery-v2-api` |
+| **TILES_V1_PUBLIC** | `false` fecha a V1 e a documentação; restam `/health/light` e `/metrics` | `true` |
+| **TILES_KEYCLOAK_CLIENT_ID** | Client confidencial usado pelo tiles ao chamar a `tvi-api` | `tiles-api` |
+| **TILES_KEYCLOAK_CLIENT_SECRET** | Segredo desse client; aceita o sufixo `_FILE` | - |
+
+Com `TILES_V1_PUBLIC=true`, as mesmas imagens continuam públicas pela V1: feche-a assim que os consumidores antigos migrarem. Com a V1 fechada, toda verificação de saúde externa deve usar `/health/light`, pois `/health` passa a responder 404.
+
+O aplicativo de `app/v2/main.py` é um processo separado, com rotas próprias em `/api/v2/imagery` e `/api/v2/campaigns`. Quando os dois forem publicados no mesmo host, o proxy deve encaminhar a ele apenas `/api/v2/campaigns`, `/api/v2/imagery/readiness` e `/api/v2/imagery/catalog/`; o restante de `/api/v2` pertence ao aplicativo principal.
+
+### Limites do Google Earth Engine
+
+Os limites `GEE_ADMISSION_*` são gravados no Redis na primeira execução (chave `gee:{admission}:policy`, sem validade) e valem para todos os processos. Um processo com limites diferentes é recusado com `policy_mismatch`, para que duas configurações não disputem a mesma cota. Para alterar os limites, pare todos os processos, remova essa chave e inicie-os com os novos valores.
+
 ## 📊 Console de Administração
 
 - **MinIO Console**: http://localhost:9001 (minioadmin/minioadmin)
