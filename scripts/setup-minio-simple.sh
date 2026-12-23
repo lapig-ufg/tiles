@@ -23,10 +23,10 @@ docker run --rm --network host \
     minio/mc:latest \
     mb --ignore-existing ${MINIO_ALIAS}/${BUCKET_NAME}
 
-echo "3️⃣ Configurando acesso público para leitura..."
+echo "3️⃣ Bloqueando a leitura anônima: as imagens saem somente pela API..."
 docker run --rm --network host \
     minio/mc:latest \
-    anonymous set download ${MINIO_ALIAS}/${BUCKET_NAME}
+    anonymous set none ${MINIO_ALIAS}/${BUCKET_NAME}
 
 echo "4️⃣ Verificando configuração..."
 docker run --rm --network host \
@@ -40,8 +40,8 @@ echo "📋 Resumo da configuração:"
 echo "   - Bucket: ${BUCKET_NAME}"
 echo "   - Endpoint: ${MINIO_ENDPOINT}"
 echo "   - Console: http://localhost:9001"
-echo "   - Login: ${MINIO_ACCESS_KEY} / ${MINIO_SECRET_KEY}"
-echo "   - Política: Leitura pública em /tiles/*"
+echo "   - Usuário: ${MINIO_ACCESS_KEY}"
+echo "   - Política: sem leitura anônima"
 echo ""
 echo "🔍 Para testar o acesso:"
 echo "   curl http://localhost:9000/${BUCKET_NAME}/tiles/test.png"

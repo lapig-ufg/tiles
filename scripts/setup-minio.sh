@@ -47,11 +47,11 @@ docker run --rm \
     minio/mc:latest \
     admin policy create myminio bucket-policy /config/minio/minio-bucket-policy.json
 
-# Aplica política anônima para leitura pública
+# As imagens saem somente pela API, que confere o token: o bucket não tem leitura anônima.
 docker run --rm \
     --network host \
     minio/mc:latest \
-    anonymous set download myminio/${BUCKET_NAME}/tiles/
+    anonymous set none myminio/${BUCKET_NAME}
 
 # Configura lifecycle para limpeza automática (opcional)
 echo -e "${YELLOW}Configurando lifecycle...${NC}"
@@ -172,4 +172,4 @@ docker run --rm \
 
 echo -e "\n${GREEN}Para acessar o console MinIO:${NC}"
 echo "URL: ${MINIO_ENDPOINT/9000/9001}"
-echo "Login: ${MINIO_ACCESS_KEY} / ${MINIO_SECRET_KEY}"
+echo "Usuário: ${MINIO_ACCESS_KEY}"

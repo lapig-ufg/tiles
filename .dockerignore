@@ -12,6 +12,8 @@ cache/
 .service-accounts/
 k3s/
 tests/
+config/
+.github/
 docs/
 
 poc/

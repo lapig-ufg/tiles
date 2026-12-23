@@ -11,6 +11,9 @@
 
 ## Pré-requisitos
 
+- [ ] `S3_ACCESS_KEY`, `S3_SECRET_KEY` e `FLOWER_BASIC_AUTH` (`usuario:senha`) exportadas no shell que
+  executa `docker stack deploy`: o arquivo de stack não contém credenciais, e a implantação é
+  recusada quando uma delas falta
 - [ ] Todos os 12 arquivos `.json` de SAs no diretório `.service-accounts/` de cada instância
 - [ ] Redis/Valkey acessível (já existe — usado para coordenação do pool)
 - [ ] MongoDB com `vis_params` populado (já existe)
