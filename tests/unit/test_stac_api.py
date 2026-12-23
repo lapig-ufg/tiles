@@ -18,7 +18,7 @@ def client(monkeypatch, store):
     app = FastAPI()
     app.include_router(layers.router)
     app.include_router(offline_cache.router)
-    app.dependency_overrides[auth.verify_super_admin] = lambda: True
+    app.dependency_overrides[auth.verify_admin] = lambda: True
 
     async def campaign(_):
         return store.db.campaign.find_one({'_id': 'test'})

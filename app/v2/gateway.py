@@ -1,0 +1,172 @@
+import os
+import re
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
+import httpx
+from fastapi import HTTPException
+from starlette.datastructures import MutableHeaders
+from starlette.responses import JSONResponse
+
+from app.v2.auth import PRIVATE_HEADERS, verified_claims
+from app.v2.jwks import InstitutionalKeys
+
+PREFIX = "/api/v2/"
+ADMIN_ROLE = "tvi_super_admin"
+PROFILES = "profiles"
+GEE_ADMIN = "admin/gee"
+OPEN_PATHS = frozenset({"/health/light", "/metrics"})
+READ = {
+    "GET": re.compile(
+        r"layers/(landsat|s2_harmonized)/[^/]+/[^/]+/[^/]+"
+        r"|imagery/[^/]+/catalog|imagery/[^/]+/[^/]+/[^/]+/[^/]+"
+        r"|timeseries/(ndwi/)?(landsat|modis|sentinel2)/[^/]+/[^/]+"
+        r"|capabilities/"
+        r"|bdc/(health|collections|search|best-images)"
+        r"|bdc/items/[^/]+/[^/]+|bdc/tiles/[^/]+/[^/]+/[^/]+/[^/]+/[^/]+"
+        r"|bdc/selection-jobs/[^/]+"
+    ),
+}
+# Enfileiram trabalho na origem. A tvi-api confere a participação na campanha antes de pedir, o que
+# um usuário com o próprio token contornaria se pudesse chamar daqui.
+SERVICE = {"POST": re.compile(r"layers/stac/series/context|bdc/selection-jobs")}
+
+
+@dataclass(frozen=True, slots=True)
+class Principal:
+    client_id: str
+    subject: str
+    admin: bool
+
+
+def _names(raw: str) -> tuple[str, ...]:
+    return tuple(part.strip() for part in raw.split(",") if part.strip())
+
+
+@dataclass(frozen=True, slots=True)
+class GatewayConfig:
+    clients: tuple[str, ...]
+    services: tuple[str, ...]
+    audiences: tuple[str, ...]
+    v1_public: bool
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> "GatewayConfig":
+        source = os.environ if environ is None else environ
+        public = source.get("TILES_V1_PUBLIC", "true").strip().lower()
+        if public not in ("true", "false"):
+            raise ValueError("TILES_V1_PUBLIC deve ser true ou false")
+        return cls(
+            clients=_names(source.get("TILES_V2_CLIENTS", "tvi-app,tvi-api")),
+            services=_names(source.get("TILES_V2_SERVICE_CLIENTS", "tvi-api")),
+            audiences=_names(source.get("TILES_V2_AUDIENCES", "tvi-api,imagery-v2-api")),
+            v1_public=public == "true",
+        )
+
+
+def principal(request) -> Principal | None:
+    """Identidade validada pela entrada da V2; ausente nas chamadas da V1."""
+    return request.scope.get("state", {}).get("principal")
+
+
+def _target(path: str) -> str:
+    if path == PROFILES or path.startswith(PROFILES + "/"):
+        return "/internal/" + path
+    if path == GEE_ADMIN or path.startswith(GEE_ADMIN + "/"):
+        return "/" + path
+    return "/api/" + path
+
+
+class KeycloakGateway:
+    """Expõe toda a API em /api/v2 mediante token do Keycloak e encaminha para a rota da V1.
+
+    O que não estiver na lista de leitura exige o papel de administração, de modo que uma rota
+    nova nasce restrita.
+    """
+
+    def __init__(
+        self, app, config: GatewayConfig | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.app = app
+        self.config = config or GatewayConfig.from_env()
+        self._transport = transport
+        self._monotonic = monotonic
+        self._keys: InstitutionalKeys | None = None
+
+    def _provider(self) -> InstitutionalKeys:
+        if self._keys is None:
+            client = httpx.AsyncClient(
+                transport=self._transport, timeout=httpx.Timeout(2.0), trust_env=False,
+                headers={"Accept": "application/json", "Accept-Encoding": "identity"},
+            )
+            self._keys = InstitutionalKeys(client, self._monotonic)
+        return self._keys
+
+    async def _authorize(self, scope, path: str) -> Principal:
+        claims = await verified_claims(scope, self._provider(), list(self.config.audiences))
+        subject = claims["sub"]
+        if (
+            claims.get("typ") != "Bearer" or claims["azp"] not in self.config.clients
+            or not isinstance(subject, str) or not subject
+        ):
+            raise HTTPException(403, "Cliente não autorizado", headers=PRIVATE_HEADERS)
+        access = claims.get("realm_access")
+        roles = access.get("roles") if isinstance(access, dict) else None
+        admin = isinstance(roles, list) and ADMIN_ROLE in roles
+        readable = READ.get(scope["method"])
+        service = SERVICE.get(scope["method"]) if claims["azp"] in self.config.services else None
+        if not admin and not any(rule and rule.fullmatch(path) for rule in (readable, service)):
+            raise HTTPException(403, "Operação restrita à administração", headers=PRIVATE_HEADERS)
+        return Principal(claims["azp"], subject, admin)
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "lifespan":
+            await self.app(scope, receive, send)
+            return
+        path = scope["path"]
+        protected = path.startswith(PREFIX)
+        if scope["type"] == "websocket":
+            if protected or not self.config.v1_public:
+                await send({"type": "websocket.close", "code": 1008})
+                return
+            await self.app(scope, receive, send)
+            return
+        if not protected:
+            if self.config.v1_public or path in OPEN_PATHS:
+                await self.app(scope, receive, send)
+            else:
+                await JSONResponse({"detail": "Não encontrado"}, 404, headers=PRIVATE_HEADERS)(scope, receive, send)
+            return
+
+        if scope["method"] == "OPTIONS" and any(
+            name == b"access-control-request-method" for name, _ in scope["headers"]
+        ):
+            # O navegador faz a consulta de CORS sem token; o middleware de CORS a responde sozinho.
+            await self.app(scope, receive, send)
+            return
+
+        relative = path[len(PREFIX):]
+        try:
+            identity = await self._authorize(scope, relative)
+        except HTTPException as error:
+            await JSONResponse({"detail": error.detail}, error.status_code, headers=error.headers)(scope, receive, send)
+            return
+
+        target = _target(relative)
+        raw = scope.get("raw_path")
+        inner = {
+            **scope,
+            "path": target,
+            "raw_path": _target(raw[len(PREFIX):].decode("ascii")).encode() if raw else target.encode(),
+            "state": {**scope.get("state", {}), "principal": identity},
+        }
+
+        async def private(message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Cache-Control"] = "private, no-store"
+            await send(message)
+
+        await self.app(inner, receive, private)

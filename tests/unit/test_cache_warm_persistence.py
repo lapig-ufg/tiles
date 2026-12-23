@@ -310,7 +310,7 @@ def test_campaign_map_keeps_credentials_and_separate_url_namespace(warming, monk
 
     tvi_token.clear_cache()
     monkeypatch.setattr(tvi_token, 'settings', SimpleNamespace(
-        TVI_API_URL='https://tvi.invalid', TVI_INTERNAL_TOKEN='test-internal',
+        TVI_API_URL='https://tvi.invalid', TILES_KEYCLOAK_CLIENT_ID='tiles-test',
     ))
     warming.redis.set('meta:' + PATH, orjson.dumps({
         'url': 'https://earthengine.googleapis.com/public/{z}/{x}/{y}',
@@ -332,7 +332,10 @@ def test_campaign_map_keeps_credentials_and_separate_url_namespace(warming, monk
             pass
 
     def post(url, **kwargs):
+        if url.endswith('/protocol/openid-connect/token'):
+            return Reply({'access_token': 'service-token', 'expires_in': 300})
         if url.startswith('https://tvi.invalid/'):
+            assert kwargs['headers'] == {'Authorization': 'Bearer service-token'}
             assert kwargs['json'] == {'campaignId': 'campaign-test'}
             return Reply({'accessToken': 'campaign-token', 'projectId': 'campaign-project',
                           'expiresAt': (time.time() + 3600) * 1000})
@@ -425,6 +428,7 @@ def test_sync_writer_propagates_index_failure_after_confirmed_upload(warming, mo
 
 
 def test_real_celery_worker_continues_windows_after_individual_failure(warming, monkeypatch):
+    import logging
     import uuid
     from celery import Celery
     from celery.contrib.testing.worker import start_worker
@@ -433,6 +437,7 @@ def test_real_celery_worker_continues_windows_after_individual_failure(warming, 
     name = 'warm-worker-' + uuid.uuid4().hex
     app = Celery(name, broker='memory://', backend='cache+memory://')
     app.conf.task_default_queue = name
+    app.conf.worker_hijack_root_logger = False
     tile_task = app.task(bind=True, name=name + '.tile', max_retries=0)(
         operations.cache_warm_tile.run.__func__,
     )
@@ -455,6 +460,7 @@ def test_real_celery_worker_continues_windows_after_individual_failure(warming, 
                          'visparam': 'landsat-tvi-false'}} for x in range(455, 459)]
     try:
         with start_worker(app, perform_ping_check=False, pool='solo',
+                          loglevel=logging.getLogger().getEffectiveLevel(),
                           queues=[name, 'standard', 'high_priority'], shutdown_timeout=5):
             result = operations.cache_warm_from_tiles_json.run(tiles, batch_size=2)
             completed = app.AsyncResult(result['job_id']).get(timeout=15, disable_sync_subtasks=False)
@@ -942,7 +948,7 @@ def test_black_tile_with_available_scenes_remains_invalid_without_absence_marker
 def test_sdk_initialization_is_deferred_and_valid_cache_remains_available(warming, monkeypatch):
     from unittest.mock import Mock
     import importlib
-    gee_auth = importlib.import_module("app.core.gee_auth")
+    gee_auth = importlib.import_module('app.core.gee_auth')
     from app.core.gee_admission import GoogleAdmissionError
     assert warm(warming, validate_image=True)['status'] == 'cached'
     initialize = Mock(side_effect=GoogleAdmissionError(900, 'project_restricted'))

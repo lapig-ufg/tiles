@@ -2,7 +2,7 @@
 Tokens GEE efêmeros emitidos pelo tvi-api para operações de campanha
 (spec tvi-api 2026-08-12 §8). O refresh token NUNCA chega aqui — apenas
 access tokens de curta duração, renovados sob demanda pelo endpoint interno
-POST /internal/gee/token (header x-internal-token).
+POST /internal/gee/token, autenticado com o token de serviço do Keycloak.
 """
 import threading
 import time
@@ -10,10 +10,14 @@ import time
 import requests
 
 from app.core.config import settings, logger
+from app.core.stac_runtime import read_secret
+from app.v2.config import OIDC_ISSUER
 
 _RENEW_MARGIN_S = 300
 _cache: dict = {}
 _lock = threading.Lock()
+_SERVICE_MARGIN_S = 30
+_service: dict = {}
 
 
 class TviTokenDenied(Exception):
@@ -25,12 +29,34 @@ class TviTokenDenied(Exception):
         self.detail = detail
 
 
+def _service_token() -> str:
+    with _lock:
+        if _service and _service["expires_at"] - time.time() > _SERVICE_MARGIN_S:
+            return _service["value"]
+    resp = requests.post(
+        f"{OIDC_ISSUER}/protocol/openid-connect/token",
+        data={
+            "grant_type": "client_credentials",
+            "client_id": settings.TILES_KEYCLOAK_CLIENT_ID,
+            "client_secret": read_secret("TILES_KEYCLOAK_CLIENT_SECRET"),
+        },
+        timeout=10,
+        allow_redirects=False,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    with _lock:
+        _service.update(value=data["access_token"], expires_at=time.time() + data["expires_in"])
+    return data["access_token"]
+
+
 def _post(campaign_id: str):
     return requests.post(
         f"{settings.TVI_API_URL}/api/v1/internal/gee/token",
         json={"campaignId": campaign_id},
-        headers={"x-internal-token": settings.TVI_INTERNAL_TOKEN},
+        headers={"Authorization": f"Bearer {_service_token()}"},
         timeout=15,
+        allow_redirects=False,
     )
 
 
@@ -65,3 +91,4 @@ def get_campaign_token(campaign_id: str) -> dict:
 def clear_cache() -> None:
     with _lock:
         _cache.clear()
+        _service.clear()

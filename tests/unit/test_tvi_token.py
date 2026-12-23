@@ -64,3 +64,23 @@ def test_erro_5xx_sobe_como_excecao_retentavel(monkeypatch):
     monkeypatch.setattr(tvi_token, "_post", lambda cid: FakeResponse(500, {}))
     with pytest.raises(RuntimeError):
         get_campaign_token("c1")
+
+
+def test_chamada_usa_token_de_servico_do_keycloak(monkeypatch):
+    tvi_token.clear_cache()
+    calls = []
+
+    def post(url, **kwargs):
+        calls.append((url, kwargs))
+        if url.endswith("/openid-connect/token"):
+            return FakeResponse(200, {"access_token": "kc-1", "expires_in": 300})
+        return _ok(60_000)
+
+    monkeypatch.setattr(tvi_token, "read_secret", lambda name: "s" * 40)
+    monkeypatch.setattr(tvi_token.requests, "post", post)
+    get_campaign_token("c1")
+    get_campaign_token("c1")
+    issued, first, second = calls
+    assert issued[1]["data"]["grant_type"] == "client_credentials"
+    assert first[1]["headers"] == second[1]["headers"] == {"Authorization": "Bearer kc-1"}
+    assert not first[1]["allow_redirects"]

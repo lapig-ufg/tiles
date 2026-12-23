@@ -14,10 +14,13 @@ import io
 import math
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from functools import lru_cache
 from typing import Dict, Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
 
 import ee
 from fastapi import APIRouter, HTTPException, Request
@@ -641,7 +644,7 @@ async def prepare_inspection(request: Request, hint: InspectionHint):
     from starlette.concurrency import run_in_threadpool
     from app.modules.stac import access, regional
 
-    access.require_service(request.headers.get('Authorization', ''), hint.campaign_id)
+    access.require_principal(request, hint.campaign_id)
     config = regional.eligible(await access.fetch_campaign(hint.campaign_id))
     try:
         queued = await run_in_threadpool(regional.enqueue, hint, config)
@@ -684,6 +687,35 @@ async def grid_selection(request: Request, selection: GridSelection):
     return result
 
 
+class SeriesContext(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    campaign_id: UUID
+    layer: Literal['landsat', 's2_harmonized']
+    lon: float = Field(strict=True, ge=-180, lt=180)
+    lat: float = Field(strict=True, gt=-90, lt=90)
+    first: int = Field(strict=True, ge=1985)
+    last: int = Field(strict=True, ge=1985)
+
+
+@router.post('/stac/series/context')
+async def stac_series_context(request: Request, context: SeriesContext):
+    from kombu.exceptions import OperationalError
+    from starlette.concurrency import run_in_threadpool
+    from app.modules.stac import access, series
+
+    try:
+        access.require_principal(request, str(context.campaign_id))
+        if context.first > context.last or context.last > datetime.now(timezone.utc).year:
+            raise HTTPException(422, 'Período inválido')
+        data = await run_in_threadpool(
+            series.snapshot, context.layer, (context.lon, context.lat), context.first, context.last
+        )
+    except access.SERVICE_ERRORS + (OperationalError,) as exc:
+        raise HTTPException(503, 'Série STAC indisponível', headers={'Retry-After': '60'}) from exc
+    return Response(content=json.dumps(data, allow_nan=False), media_type='application/json',
+                    headers={'Cache-Control': 'private, no-store'})
+
+
 @router.get('/stac/series')
 async def stac_series(request: Request, campaign_id: str, point_id: str, first: int, last: int):
     from kombu.exceptions import OperationalError
@@ -691,7 +723,7 @@ async def stac_series(request: Request, campaign_id: str, point_id: str, first: 
     from app.core.mongodb import get_points_collection
     from app.modules.stac import access, series
 
-    access.require_service(request.headers.get('Authorization', ''), campaign_id)
+    access.require_principal(request, campaign_id)
     try:
         campaign = await access.fetch_campaign(campaign_id)
         config = access.configuration(campaign)

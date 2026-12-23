@@ -3,11 +3,12 @@ Authentication middleware for TVI cache management endpoints
 """
 import hashlib
 
-from fastapi import HTTPException, Depends, status
+from fastapi import HTTPException, Depends, Request, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from app.core.config import logger
 from app.core.mongodb import get_users_collection
+from app.v2.gateway import principal
 
 security = HTTPBasic()
 
@@ -83,5 +84,14 @@ async def verify_super_admin(credentials: HTTPBasicCredentials = Depends(securit
             detail="Authentication service error"
         )
 
+async def verify_admin(request: Request):
+    identity = principal(request)
+    if identity is not None:
+        if not identity.admin:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Super-admin role required")
+        return {"_id": identity.subject, "role": "super-admin"}
+    return await verify_super_admin(await security(request))
+
+
 # Dependency for protected endpoints
-SuperAdminRequired = Depends(verify_super_admin)
+SuperAdminRequired = Depends(verify_admin)

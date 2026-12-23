@@ -18,6 +18,8 @@ from app.core.stac_runtime import read_secret
 from app.core.config import logger, settings
 from app.core.mongodb import get_campaigns_collection, get_database
 
+from app.v2.gateway import principal
+
 from .errors import Deferred, Unavailable
 
 SERVICE_ERRORS = (
@@ -110,11 +112,19 @@ async def fetch_campaign(campaign_id):
 
 
 async def authorize(request: Request, campaign_id):
-    credentials = await auth.security(request)
-    await auth.verify_super_admin(credentials)
+    if principal(request) is None:
+        credentials = await auth.security(request)
+        await auth.verify_super_admin(credentials)
     if not enabled(campaign_id):
         raise HTTPException(403, 'Campanha STAC não habilitada')
     return configuration(await fetch_campaign(campaign_id))
+
+
+def require_principal(request, campaign_id):
+    if principal(request) is None:
+        require_service(request.headers.get('Authorization', ''), campaign_id)
+    elif not enabled(campaign_id):
+        raise HTTPException(403, 'Campanha STAC não habilitada')
 
 
 def require_service(authorization, campaign_id):
@@ -157,7 +167,7 @@ async def tile_response(request, campaign_id, **params):
 
     authorization = request.headers.get('Authorization', '')
     if authorization.startswith('Bearer '):
-        require_service(authorization, campaign_id)
+        require_principal(request, campaign_id)
         config = configuration(await fetch_campaign(campaign_id))
         if 'stac_mode' not in config or request.headers.get('X-STAC-Visualization') != config['stac_mode']:
             raise HTTPException(409, 'Configuração STAC divergente')

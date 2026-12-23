@@ -2,8 +2,10 @@ import hmac
 import os
 from pathlib import Path
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.v2.gateway import principal
 
 security = HTTPBearer(auto_error=False)
 
@@ -22,7 +24,10 @@ def service_token():
     return None
 
 
-async def verify_bdc_service(credentials: HTTPAuthorizationCredentials = Depends(security)):
+async def verify_bdc_service(request: Request, credentials: HTTPAuthorizationCredentials = Depends(security)):
+    identity = principal(request)
+    if identity is not None:
+        return identity.client_id
     if credentials is None:
         raise HTTPException(401, 'Credencial de serviço BDC obrigatória', headers={'WWW-Authenticate': 'Bearer'})
     expected = service_token()
