@@ -154,7 +154,7 @@
         "traefik.http.services.app_tile_1.loadbalancer.sticky.cookie.name": "tile_session",
         "traefik.http.services.app_tile_1.loadbalancer.sticky.cookie.httpOnly": "true",
         "traefik.http.services.app_tile_1.loadbalancer.sticky.cookie.secure": "true",
-        "traefik.http.services.app_tile_1.loadbalancer.healthcheck.path": "/health",
+        "traefik.http.services.app_tile_1.loadbalancer.healthcheck.path": "/health/light",
         "traefik.http.services.app_tile_1.loadbalancer.healthcheck.interval": "10s",
         "traefik.http.services.app_tile_1.loadbalancer.healthcheck.timeout": "3s",
         "traefik.http.middlewares.app_tile_1_compress.compress": "true",

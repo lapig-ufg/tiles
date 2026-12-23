@@ -53,6 +53,18 @@ http:
           CacheKeyIncludeRequestURI: true
 
   routers:
+    # As respostas da V2 dependem do token: não podem receber o cache público das demais.
+    tiles-v2:
+      rule: "(Host(`tiles.lapig.iesa.ufg.br`) || Host(`tm1.lapig.iesa.ufg.br`) || Host(`tm2.lapig.iesa.ufg.br`) || Host(`tm3.lapig.iesa.ufg.br`) || Host(`tm4.lapig.iesa.ufg.br`) || Host(`tm5.lapig.iesa.ufg.br`)) && PathPrefix(`/api/v2/`)"
+      priority: 600
+      service: tiles-loadbalancer
+      middlewares:
+        - rate-limit-tiles@file
+        - compress@file
+        - secure-headers@file
+      tls:
+        certResolver: le
+
     # Router unificado para todos os tiles com balanceamento
     tiles-unified:
       rule: "Host(`tiles.lapig.iesa.ufg.br`) || Host(`tm1.lapig.iesa.ufg.br`) || Host(`tm2.lapig.iesa.ufg.br`) || Host(`tm3.lapig.iesa.ufg.br`) || Host(`tm4.lapig.iesa.ufg.br`) || Host(`tm5.lapig.iesa.ufg.br`)"

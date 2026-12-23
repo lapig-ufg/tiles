@@ -1,0 +1,16 @@
+services:
+  tile:
+    volumes:
+    - /glusterfs/aplications/services/tiles/bdc-evidence/20261126:/data/bdc-evidence:ro
+    environment:
+      BDC_EVIDENCE_DIR: /data/bdc-evidence
+    deploy:
+      labels:
+      - traefik.http.routers.tiles-bdc-evidence.rule=Host(`tiles.lapig.iesa.ufg.br`) && PathPrefix(`/api/bdc/evidence`)
+      - traefik.http.routers.tiles-bdc-evidence.entrypoints=websecure
+      - traefik.http.routers.tiles-bdc-evidence.priority=300
+      - traefik.http.routers.tiles-bdc-evidence.tls=true
+      - traefik.http.routers.tiles-bdc-evidence.tls.certresolver=le
+      - traefik.http.routers.tiles-bdc-evidence.service=tiles-loadbalancer
+      - traefik.http.routers.tiles-bdc-evidence.middlewares=rate-limit-tiles@file,compress@file,tiles-bdc-evidence-cache
+      - traefik.http.middlewares.tiles-bdc-evidence-cache.headers.customresponseheaders.Cache-Control=no-store
