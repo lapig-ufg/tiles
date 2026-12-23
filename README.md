@@ -116,6 +116,8 @@ Toda rota de `/api/...` tem equivalente em `/api/v2/...`, inclusive as imagens, 
 | **TILES_KEYCLOAK_CLIENT_ID** | Client confidencial usado pelo tiles ao chamar a `tvi-api` | `tiles-api` |
 | **TILES_KEYCLOAK_CLIENT_SECRET** | Segredo desse client; aceita o sufixo `_FILE` | - |
 
+Para que a `tvi-api` não apresente ao tiles a mesma conta de serviço com que administra usuários no Keycloak, ela pode usar um client próprio (`tvi-api-tiles`, só com a audiência `imagery-v2-api`): acrescente-o a `TILES_V2_CLIENTS` e a `TILES_V2_SERVICE_CLIENTS` e, depois de configurá-lo na `tvi-api`, retire `tvi-api` das duas listas.
+
 Com `TILES_V1_PUBLIC=true`, as mesmas imagens continuam públicas pela V1: feche-a assim que os consumidores antigos migrarem. Com a V1 fechada, toda verificação de saúde externa deve usar `/health/light`, pois `/health` passa a responder 404.
 
 O aplicativo de `app/v2/main.py` é um processo separado, com rotas próprias em `/api/v2/imagery` e `/api/v2/campaigns`. Quando os dois forem publicados no mesmo host, o proxy deve encaminhar a ele apenas `/api/v2/campaigns`, `/api/v2/imagery/readiness` e `/api/v2/imagery/catalog/`; o restante de `/api/v2` pertence ao aplicativo principal.
