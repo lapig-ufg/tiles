@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - main
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -69,9 +73,7 @@ jobs:
           context: .
           file: docker/${{ env.DOCKER_PATH }}/Dockerfile
           push: true
-          tags: |
-            lapig/${{ env.APPLICATION_NAME }}:${{ env.DOCKER_PATH }}_${{ env.LAST_COMMIT_HASH }}
-            lapig/${{ env.APPLICATION_NAME }}:${{ env.DOCKER_PATH }}_latest
+          tags: lapig/${{ env.APPLICATION_NAME }}:${{ env.DOCKER_PATH }}_${{ env.LAST_COMMIT_HASH }}
           cache-from: type=registry,ref=lapig/${{ env.APPLICATION_NAME }}:${{ env.DOCKER_PATH }}_latest
           cache-to: type=inline
           no-cache: false
@@ -96,6 +98,12 @@ jobs:
               assert channel.client.ping()
               channel.close()
           '
+
+      - name: Publish verified image as latest
+        run: |
+          docker buildx imagetools create \
+            --tag "lapig/$APPLICATION_NAME:${DOCKER_PATH}_latest" \
+            "lapig/$APPLICATION_NAME:${DOCKER_PATH}_$LAST_COMMIT_HASH"
 
   deploy:
     needs: build
