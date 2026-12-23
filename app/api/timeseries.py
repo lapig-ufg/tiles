@@ -13,6 +13,7 @@ import ee
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 
+from app.modules.timeseries_expressions import landsat_ndvi, modis_ndvi
 from app.services.timeseries_service import (
     apply_smoothing,
     build_plotly_response,
@@ -56,47 +57,7 @@ async def timeseries_landsat(
             data_inicio = (datetime.now() - timedelta(days=365 * 50)).strftime('%Y-%m-%d')
 
         smoothing_method = parse_smoothing_method(method)
-        point = ee.Geometry.Point([lon, lat])
-
-        def mask(image):
-            qa = image.select('QA_PIXEL')
-            cloud = qa.bitwiseAnd(1 << 3).eq(0)
-            cloud_shadow = qa.bitwiseAnd(1 << 4).eq(0)
-            return image.updateMask(cloud).updateMask(cloud_shadow)
-
-        def apply_scale(image):
-            optical_bands = image.select(['GREEN', 'RED', 'NIR']) \
-                .multiply(0.0000275) \
-                .add(-0.2)
-            return image.addBands(optical_bands, None, True)
-
-        def calculate_ndvi(image):
-            ndvi = image.normalizedDifference(['NIR', 'RED']).rename('NDVI')
-            return image.addBands(ndvi)
-
-        l4 = ee.ImageCollection('LANDSAT/LT04/C02/T1_L2') \
-            .filterBounds(point).filterDate(data_inicio, data_fim) \
-            .select(['SR_B2', 'SR_B3', 'SR_B4', 'QA_PIXEL'], ['GREEN', 'RED', 'NIR', 'QA_PIXEL'])
-        l5 = ee.ImageCollection('LANDSAT/LT05/C02/T1_L2') \
-            .filterBounds(point).filterDate(data_inicio, data_fim) \
-            .select(['SR_B2', 'SR_B3', 'SR_B4', 'QA_PIXEL'], ['GREEN', 'RED', 'NIR', 'QA_PIXEL'])
-        l7 = ee.ImageCollection('LANDSAT/LE07/C02/T1_L2') \
-            .filterBounds(point).filterDate(data_inicio, data_fim) \
-            .select(['SR_B2', 'SR_B3', 'SR_B4', 'QA_PIXEL'], ['GREEN', 'RED', 'NIR', 'QA_PIXEL'])
-        l8 = ee.ImageCollection('LANDSAT/LC08/C02/T1_L2') \
-            .filterBounds(point).filterDate(data_inicio, data_fim) \
-            .select(['SR_B3', 'SR_B4', 'SR_B5', 'QA_PIXEL'], ['GREEN', 'RED', 'NIR', 'QA_PIXEL'])
-        l9 = ee.ImageCollection('LANDSAT/LC09/C02/T1_L2') \
-            .filterBounds(point).filterDate(data_inicio, data_fim) \
-            .select(['SR_B3', 'SR_B4', 'SR_B5', 'QA_PIXEL'], ['GREEN', 'RED', 'NIR', 'QA_PIXEL'])
-
-        collections = l4.merge(l5).merge(l7).merge(l8).merge(l9) \
-            .map(mask).map(apply_scale).map(calculate_ndvi) \
-            .sort('system:time_start')
-
-        # Construir expressões EE (lazy — sem chamada ao servidor)
-        ndvi_expr = collections.select(['NDVI']).getRegion(point, 10)
-        precip_expr = build_precipitation_expr(point, data_inicio, data_fim, scale=500)
+        ndvi_expr, precip_expr = landsat_ndvi(lon, lat, data_inicio, data_fim)
 
         # Computar NDVI e precipitação em paralelo via REST API
         ndvi_data, precip_data = await compute_parallel(ndvi_expr, precip_expr)
@@ -133,18 +94,7 @@ async def timeseries_modis(
             data_inicio = (datetime.now() - timedelta(days=365 * 20)).strftime('%Y-%m-%d')
 
         smoothing_method = parse_smoothing_method(method)
-        point = ee.Geometry.Point([lon, lat])
-
-        modis = ee.ImageCollection('MODIS/061/MOD13Q1').filterBounds(point).filterDate(data_inicio, data_fim)
-
-        def scale_ndvi(image):
-            return image.select('NDVI').multiply(0.0001).copyProperties(image, ['system:time_start'])
-
-        modis_scaled = modis.map(scale_ndvi)
-
-        # Construir expressões (lazy) e computar em paralelo
-        ndvi_expr = modis_scaled.getRegion(point, 250)
-        precip_expr = build_precipitation_expr(point, data_inicio, data_fim, scale=5000)
+        ndvi_expr, precip_expr = modis_ndvi(lon, lat, data_inicio, data_fim)
 
         ndvi_data, precip_data = await compute_parallel(ndvi_expr, precip_expr)
 
