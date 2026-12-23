@@ -23,6 +23,7 @@ from app.core.metrics import observe_request
 from app.core.database import Base, engine
 from app.mapgrid import mount_mapgrid
 from app.router import created_routes
+from app.middleware.tile_cache_headers import TileCacheHeaders
 from app.v2.gateway import KeycloakGateway
 from app.utils.cors import origin_regex, allow_origins
 from app.cache import tile_cache
@@ -332,6 +333,7 @@ async def health_check():
 
 app = created_routes(app)
 mount_mapgrid(app)
+app.add_middleware(TileCacheHeaders)
 
 # Último a ser adicionado: precisa envolver os demais para nenhuma rota escapar da autenticação.
 app.add_middleware(KeycloakGateway)

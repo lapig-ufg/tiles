@@ -424,7 +424,7 @@ services:
         - "traefik.http.routers.tiles-unified.tls.certresolver=le"
         - "traefik.http.routers.tiles-unified.entrypoints=websecure"
         - "traefik.http.routers.tiles-unified.service=tiles-loadbalancer"
-        - "traefik.http.routers.tiles-unified.middlewares=rate-limit-tiles@file,compress@file,cache-headers-tiles@file,upload-bypass@file"
+        - "traefik.http.routers.tiles-unified.middlewares=rate-limit-tiles@file,compress@file,upload-bypass@file"
         - "traefik.http.services.tiles-loadbalancer.loadbalancer.server.port=8080"
         # Sticky cookie removido — causava desbalanceamento (cliente pesado
         # ficava pinned a um único pod, gerando 17× a carga mediana).

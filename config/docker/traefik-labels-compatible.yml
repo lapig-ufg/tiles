@@ -29,14 +29,6 @@ http:
         excludedContentTypes:
           - text/event-stream
     
-    # Cache headers para tiles
-    cache-headers-tiles:
-      headers:
-        customResponseHeaders:
-          Cache-Control: "public, max-age=2592000, immutable"  # 30 dias
-          Vary: "Accept-Encoding"
-          X-Content-Type-Options: "nosniff"
-    
     # ModSecurity com configuração otimizada
     my-traefik-modsecurity-plugin:
       plugin:

@@ -16,6 +16,9 @@ from app.core.mongodb import connect_to_mongo
 from app.tasks.celery_app import celery_app
 
 
+CACHE_PREFIXES = ("tile:", "meta:")
+
+
 class CleanupStats:
     """Track cleanup operation statistics"""
     def __init__(self):
@@ -327,20 +330,21 @@ async def _find_expired_redis_keys(stats: CleanupStats,
     """Find Redis keys that are expired or near expiration"""
     expired_keys = {
         "tile": [],
-        "meta": [],
-        "other": []
+        "meta": []
     }
     
     processed = 0
     
     async with tile_cache._get_redis() as r:
         async for key in r.scan_iter(count=100):
+            key_str = key.decode() if isinstance(key, bytes) else key
+            # O mesmo banco guarda cotas, contas e travas do Earth Engine, que não são cache.
+            if not key_str.startswith(CACHE_PREFIXES):
+                continue
             if max_items and processed >= max_items:
                 break
             
             processed += 1
-            key_str = key.decode() if isinstance(key, bytes) else key
-            
             ttl = await r.ttl(key)
             
             # Check for anomalies or near-expiration
@@ -491,10 +495,8 @@ def _categorize_key(key: str, expired_keys: Dict[str, List[str]]):
     """Categorize a Redis key"""
     if key.startswith("tile:"):
         expired_keys["tile"].append(key)
-    elif key.startswith("meta:"):
-        expired_keys["meta"].append(key)
     else:
-        expired_keys["other"].append(key)
+        expired_keys["meta"].append(key)
 
 
 async def _is_orphaned_object(s3_key: str) -> bool:
