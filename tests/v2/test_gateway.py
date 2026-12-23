@@ -27,6 +27,7 @@ def build(provider):
     from fastapi import Depends
 
     from app.api import tvi_profiles
+    from app.caller import current_caller
     from app.core.auth import SuperAdminRequired
     from app.modules.bdc.auth import verify_bdc_service
     from app.v2.gateway import GatewayConfig, KeycloakGateway
@@ -37,7 +38,7 @@ def build(provider):
         async def echo(request: Request):
             identity = request.scope["state"].get("principal")
             return {"path": request.url.path, "raw": request.scope["raw_path"].decode(),
-                    "client": identity and identity.client_id}
+                    "client": identity and identity.client_id, "caller": current_caller()}
 
         for path in ("/api/layers/landsat/{x}/{y}/{z}", "/api/capabilities/", "/health", "/health/light",
                      "/api/bdc/items/{collection}/{item}"):
@@ -164,3 +165,17 @@ def test_websocket_recusado_na_v2(build):
 
     with pytest.raises(WebSocketDisconnect), build().websocket_connect("/api/v2/cache/ws/monitor"):
         pass
+
+
+def test_cota_reconhece_a_pessoa_e_dispensa_a_conta_de_servico(build, keys):
+    client = build()
+
+    def caller(path=f"/api/v2/{TILE}", **claims):
+        headers = bearer(token(keys, **claims)) if claims else {}
+        return client.get(path, headers=headers).json()["caller"]
+
+    ana, bia = caller(sub="ana"), caller(sub="bia")
+    assert ana and bia and ana != bia and "ana" not in ana
+    assert caller(sub="ana", azp="tvi-api") == ana
+    assert caller(sub="svc", azp="tvi-api", preferred_username="service-account-tvi-api") is None
+    assert caller(path=f"/api/{TILE}") is None

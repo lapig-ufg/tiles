@@ -11,6 +11,7 @@ import pytest
 
 from fastapi.testclient import TestClient
 
+from app.caller import FairSlots
 from tests.integration.test_circuit_breaker_integration import app_with_cb
 from tests.unit.test_cache_reliability import cache_env
 
@@ -301,7 +302,7 @@ async def test_fila_local_de_builders_tem_capacidade_limitada(app_with_cb, monke
     entered = asyncio.Event()
     release = threading.Event()
     loop = asyncio.get_running_loop()
-    monkeypatch.setattr(layers, 'ee_pending', threading.BoundedSemaphore(1), raising=False)
+    monkeypatch.setattr(layers, 'ee_pending', FairSlots(1), raising=False)
 
     def build():
         loop.call_soon_threadsafe(entered.set)

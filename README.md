@@ -159,6 +159,8 @@ pytest
 
 # Linting
 ruff check .
+Na V2, uma pessoa sozinha não esgota a cota. Quem já ocupa `GEE_ADMISSION_CALLER_SHARE` vagas (padrão 5) não toma as últimas `GEE_ADMISSION_CALLER_RESERVE` (padrão 5), que ficam para quem ocupa menos; a taxa por segundo segue a mesma proporção. Com 20 vagas, uma pessoa sozinha chega a 15. A reserva `0` desliga a regra. Esses dois valores não fazem parte da política gravada e podem mudar sem parar os processos. No BDC, a última vaga de leitura nunca vai para quem já ocupa outra. Contas de serviço, tarefas em segundo plano e a V1, que não identifica quem pede, ficam fora dessa divisão.
+
 
 # Type checking
 mypy app/

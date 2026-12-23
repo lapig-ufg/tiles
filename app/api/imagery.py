@@ -25,6 +25,7 @@ from app.cache.cache import (
     aset_png as set_png,
     atile_lock as tile_lock,
 )
+from app.caller import submit
 from app.core.config import logger, settings
 from app.core.errors import tile_error_response
 from app.core.gee_admission import GoogleAdmissionError
@@ -464,17 +465,12 @@ async def image_tile(
 
         if expired:
             try:
-                loop = asyncio.get_running_loop()
                 if layer == "s2_harmonized":
                     vis = await _vis_param_for_s2(visparam)
-                    layer_url = await loop.run_in_executor(
-                        ee_executor, _create_s2_image_layer_sync, imageId, vis,
-                    )
+                    layer_url = await asyncio.wrap_future(submit(ee_executor, _create_s2_image_layer_sync, imageId, vis))
                 else:
                     vis = await _vis_param_for_landsat(visparam, imageId)
-                    layer_url = await loop.run_in_executor(
-                        ee_executor, _create_landsat_image_layer_sync, imageId, vis,
-                    )
+                    layer_url = await asyncio.wrap_future(submit(ee_executor, _create_landsat_image_layer_sync, imageId, vis))
                 await set_meta(meta_key, {"url": layer_url, "date": datetime.now().isoformat()})
             except Exception as e:
                 logger.exception(f"Erro ao criar layer EE para imagem {imageId}")
@@ -486,16 +482,11 @@ async def image_tile(
 
         # 4 ▸ Download do tile remoto via helper com rotação reativa.
         async def _regenerate_url() -> str:
-            loop = asyncio.get_running_loop()
             if layer == "s2_harmonized":
                 vis = await _vis_param_for_s2(visparam)
-                return await loop.run_in_executor(
-                    ee_executor, _create_s2_image_layer_sync, imageId, vis,
-                )
+                return await asyncio.wrap_future(submit(ee_executor, _create_s2_image_layer_sync, imageId, vis))
             vis = await _vis_param_for_landsat(visparam, imageId)
-            return await loop.run_in_executor(
-                ee_executor, _create_landsat_image_layer_sync, imageId, vis,
-            )
+            return await asyncio.wrap_future(submit(ee_executor, _create_landsat_image_layer_sync, imageId, vis))
 
         try:
             png_bytes = await fetch_tile_with_rotation(

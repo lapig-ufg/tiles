@@ -12,7 +12,6 @@ import calendar
 import json
 import io
 import math
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from enum import Enum
@@ -38,9 +37,10 @@ from app.cache.errors import TileLockUnavailable
 from app.cache.keys import build_tile_cache_keys
 from app.cache.offline_absence import aget_absence
 from app.cache.sync_cache import InvalidTileError, validate_offline_image
+from app.caller import FairSlots, current_caller, submit
 from app.core.circuit_breaker import get_ee_circuit_breaker
 from app.core.config import logger, settings
-from app.core.gee_admission import GoogleAdmissionError, call_gee
+from app.core.gee_admission import GoogleAdmissionError, call_gee, configured_share
 from app.core.errors import generate_error_image, tile_error_response
 from app.core.metrics import observe_cache_hit
 from app.middleware.rate_limiter import limit_sentinel, limit_landsat
@@ -71,18 +71,19 @@ router = APIRouter()
 
 # Thread pool para operações do Earth Engine (síncronas)
 ee_executor = ThreadPoolExecutor(max_workers=settings.MAX_WORKERS_EE)
-ee_pending = threading.BoundedSemaphore(int(settings.get("MAX_PENDING_EE", 32)))
+ee_pending = FairSlots(int(settings.get("MAX_PENDING_EE", 32)), configured_share())
 
 
 async def _run_ee_builder(builder, *args):
-    if not ee_pending.acquire(blocking=False):
+    caller = current_caller()
+    if not ee_pending.acquire(caller):
         raise GoogleAdmissionError(retry_after=1, reason="local_capacity")
     try:
-        submitted = ee_executor.submit(builder, *args)
+        submitted = submit(ee_executor, builder, *args)
     except BaseException:
-        ee_pending.release()
+        ee_pending.release(caller)
         raise
-    submitted.add_done_callback(lambda _: ee_pending.release())
+    submitted.add_done_callback(lambda _: ee_pending.release(caller))
     future = asyncio.wrap_future(submitted)
     try:
         return await asyncio.shield(future)

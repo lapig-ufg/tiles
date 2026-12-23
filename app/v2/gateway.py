@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 
+from app.caller import calling
 from app.v2.auth import PRIVATE_HEADERS, verified_claims
 from app.v2.jwks import InstitutionalKeys
 
@@ -38,6 +39,7 @@ class Principal:
     client_id: str
     subject: str
     admin: bool
+    service: bool = False
 
 
 def _names(raw: str) -> tuple[str, ...]:
@@ -122,7 +124,7 @@ class KeycloakGateway:
         service = SERVICE.get(scope["method"]) if own_account and claims["azp"] in self.config.services else None
         if not admin and not any(rule and rule.fullmatch(path) for rule in (readable, service)):
             raise HTTPException(403, "Operação restrita à administração", headers=PRIVATE_HEADERS)
-        return Principal(claims["azp"], subject, admin)
+        return Principal(claims["azp"], subject, admin, own_account and claims["azp"] in self.config.services)
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] == "lifespan":
@@ -171,4 +173,6 @@ class KeycloakGateway:
                 MutableHeaders(scope=message)["Cache-Control"] = "private, no-store"
             await send(message)
 
-        await self.app(inner, receive, private)
+        # A conta de serviço trabalha por todos: contá-la como uma pessoa travaria a plataforma inteira.
+        with calling(None if identity.service else identity.subject):
+            await self.app(inner, receive, private)

@@ -22,6 +22,7 @@ import httplib2
 import redis
 import requests
 
+from app.caller import CallerShare, FairSlots, current_caller
 from app.core.config import REDIS_URL, logger, settings
 from app.core.metrics import (
     gee_admission_rejected_total,
@@ -44,7 +45,8 @@ local token, ttl = ARGV[1], tonumber(ARGV[2])
 local concurrency, rate = tonumber(ARGV[3]), tonumber(ARGV[4])
 local bg_concurrency, bg_rate = tonumber(ARGV[5]), tonumber(ARGV[6])
 local background = ARGV[7] == '1'
-for i = 1, #KEYS - 1, 5 do
+local budgets = tonumber(ARGV[10])
+for i = 1, budgets, 5 do
     redis.call('ZREMRANGEBYSCORE', KEYS[i], '-inf', now)
     redis.call('ZREMRANGEBYSCORE', KEYS[i+1], '-inf', now-1000)
     redis.call('ZREMRANGEBYSCORE', KEYS[i+2], '-inf', now)
@@ -70,7 +72,26 @@ for i = 1, #KEYS - 1, 5 do
         return {0, math.max(1, tonumber(oldest[2])+1000-now), 'rate'}
     end
 end
-for i = 1, #KEYS - 1, 5 do
+local caller_active, caller_rate = KEYS[budgets+1], KEYS[budgets+2]
+local owned = #KEYS > budgets + 1
+if owned then
+    redis.call('ZREMRANGEBYSCORE', caller_active, '-inf', now)
+    redis.call('ZREMRANGEBYSCORE', caller_rate, '-inf', now-1000)
+    if redis.call('ZCARD', caller_active) >= tonumber(ARGV[11]) and
+       redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[12]) then
+        return {0, 50, 'caller_share'}
+    end
+    if redis.call('ZCARD', caller_rate) >= tonumber(ARGV[13]) and
+       redis.call('ZCARD', KEYS[2]) >= tonumber(ARGV[14]) then
+        local oldest = redis.call('ZRANGE', KEYS[2], 0, 0, 'WITHSCORES')
+        return {0, math.max(1, tonumber(oldest[2])+1000-now), 'caller_share'}
+    end
+    redis.call('ZADD', caller_active, now+ttl, token)
+    redis.call('PEXPIRE', caller_active, ttl)
+    redis.call('ZADD', caller_rate, now, token)
+    redis.call('PEXPIRE', caller_rate, 1000)
+end
+for i = 1, budgets, 5 do
     redis.call('ZADD', KEYS[i], now+ttl, token)
     redis.call('PEXPIRE', KEYS[i], ttl)
     redis.call('ZADD', KEYS[i+1], now, token)
@@ -86,10 +107,12 @@ return {1, 0, 'admitted'}
 """
 
 _RELEASE = """
-for i = 1, #KEYS, 5 do
+local budgets = tonumber(ARGV[2])
+for i = 1, budgets, 5 do
     redis.call('ZREM', KEYS[i], ARGV[1])
     redis.call('ZREM', KEYS[i+2], ARGV[1])
 end
+if KEYS[budgets+1] then redis.call('ZREM', KEYS[budgets+1], ARGV[1]) end
 return 1
 """
 
@@ -97,17 +120,22 @@ _RENEW = """
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
 local ttl = tonumber(ARGV[2])
-for i = 1, #KEYS, 5 do
+local budgets = tonumber(ARGV[3])
+for i = 1, budgets, 5 do
     local expires = redis.call('ZSCORE', KEYS[i], ARGV[1])
     if not expires or tonumber(expires) <= now then return 0 end
 end
-for i = 1, #KEYS, 5 do
+for i = 1, budgets, 5 do
     redis.call('ZADD', KEYS[i], now+ttl, ARGV[1])
     redis.call('PEXPIRE', KEYS[i], ttl)
     if redis.call('ZSCORE', KEYS[i+2], ARGV[1]) then
         redis.call('ZADD', KEYS[i+2], now+ttl, ARGV[1])
         redis.call('PEXPIRE', KEYS[i+2], ttl)
     end
+end
+if KEYS[budgets+1] then
+    redis.call('ZADD', KEYS[budgets+1], now+ttl, ARGV[1])
+    redis.call('PEXPIRE', KEYS[budgets+1], ttl)
 end
 return 1
 """
@@ -166,6 +194,12 @@ def configured_limits():
     })
 
 
+def configured_share():
+    default = CallerShare()
+    return CallerShare(share=settings.get('GEE_ADMISSION_CALLER_SHARE', default.share),
+                       reserve=settings.get('GEE_ADMISSION_CALLER_RESERVE', default.reserve))
+
+
 def policy_signature(limits):
     values = {name: (int(value) if isinstance(value, int) and name in
               ('max_concurrent', 'rate_per_second', 'interactive_reserve', 'interactive_rate_reserve')
@@ -206,11 +240,17 @@ def _labels(operation, background):
 
 
 class RedisAdmission:
-    def __init__(self, redis_client, limits: AdmissionLimits, *, require_policy=False):
+    def __init__(self, redis_client, limits: AdmissionLimits, *, require_policy=False,
+                 share: CallerShare = CallerShare()):
         self.require_policy = require_policy
         self.redis = redis_client
         self.limits = limits
-        self._pending = threading.BoundedSemaphore(32)
+        self.share = share
+        if share.reserve >= limits.max_concurrent:
+            logger.warning('GEE_ADMISSION_CALLER_RESERVE ({}) cobre todas as {} vagas: cada pessoa fica limitada '
+                           'a {} imagens simultâneas mesmo com o serviço livre',
+                           share.reserve, limits.max_concurrent, share.share)
+        self._pending = FairSlots(32, share)
 
     def _wait_seconds(self, background):
         if background:
@@ -225,11 +265,15 @@ class RedisAdmission:
         return [f'gee:{{admission}}:{budget}:{suffix}' for budget in budgets
                 for suffix in ('active', 'rate', 'active_bg', 'rate_bg', 'pause')]
 
+    def _caller_keys(self, caller):
+        return [f'gee:{{admission}}:caller:{caller}:{suffix}' for suffix in ('active', 'rate')] if caller else []
+
     def acquire(self, *, project=None, operation='download', background=False):
+        caller = None if background else current_caller()
         keys = self._keys(project)
         token = uuid.uuid4().hex
         labels = _labels(operation, background)
-        if not self._pending.acquire(blocking=False):
+        if not self._pending.acquire(caller):
             gee_admission_rejected_total.labels(**labels, reason='local_queue').inc()
             raise GoogleAdmissionError(1, 'local_queue')
         started = time.monotonic()
@@ -239,7 +283,7 @@ class RedisAdmission:
         try:
             while True:
                 startup_remaining_seconds()
-                result = self._attempt(keys, token, labels, background)
+                result = self._attempt(keys, token, labels, background, caller)
                 if isinstance(result, GoogleLease):
                     return result
                 time.sleep(self._delay(result, deadline))
@@ -247,21 +291,27 @@ class RedisAdmission:
             gee_admission_rejected_total.labels(**labels, reason=exc.reason).inc()
             raise
         finally:
-            self._pending.release()
+            self._pending.release(caller)
             gee_admission_wait_seconds.labels(**labels).observe(time.monotonic() - started)
 
-    def _attempt(self, keys, token, labels, background):
-        limits = self.limits
+    def _attempt(self, keys, token, labels, background, caller=None):
+        limits, share = self.limits, self.share
+        caller_keys = self._caller_keys(caller if share.reserve else None)
+        # A taxa segue a proporção das vagas: respostas rápidas ocupam poucas vagas e muita taxa.
+        rate_share = math.ceil(limits.rate_per_second * share.share / limits.max_concurrent)
+        rate_reserve = math.ceil(limits.rate_per_second * share.reserve / limits.max_concurrent)
         try:
             result = self.redis.eval(
-                _ACQUIRE, len(keys) + 1, *keys, POLICY_KEY, token, math.ceil(limits.lease_seconds * 1000),
+                _ACQUIRE, len(keys) + len(caller_keys) + 1, *keys, *caller_keys, POLICY_KEY, token, math.ceil(limits.lease_seconds * 1000),
                 limits.max_concurrent, limits.rate_per_second,
                 limits.max_concurrent - limits.interactive_reserve,
                 limits.rate_per_second - limits.interactive_rate_reserve, int(background), policy_signature(limits), int(self.require_policy),
+                len(keys), share.share, limits.max_concurrent - share.reserve,
+                rate_share, limits.rate_per_second - rate_reserve,
             )
         except redis.RedisError as exc:
             raise GoogleAdmissionError(1, 'coordinator_unavailable') from exc
-        return GoogleLease(self, keys, token, labels) if result[0] else result
+        return GoogleLease(self, keys, token, labels, caller_keys[:1]) if result[0] else result
 
     @staticmethod
     def _delay(result, deadline):
@@ -274,11 +324,12 @@ class RedisAdmission:
             reason = reason.decode('ascii')
         if remaining <= 0 or delay > remaining:
             raise GoogleAdmissionError(delay, reason)
-        return min(delay, .05, remaining) if reason == 'concurrency' else min(delay, remaining)
+        return min(delay, .05, remaining) if reason in ('concurrency', 'caller_share') else min(delay, remaining)
 
     async def acquire_async(self, *, project=None, operation='download', background=False):
+        caller = None if background else current_caller()
         labels = _labels(operation, background)
-        if not self._pending.acquire(blocking=False):
+        if not self._pending.acquire(caller):
             gee_admission_rejected_total.labels(**labels, reason='local_queue').inc()
             raise GoogleAdmissionError(1, 'local_queue')
         started = time.monotonic()
@@ -286,7 +337,7 @@ class RedisAdmission:
         keys, token = self._keys(project), uuid.uuid4().hex
         try:
             while True:
-                result = await _finish_thread(self._attempt, keys, token, labels, background)
+                result = await _finish_thread(self._attempt, keys, token, labels, background, caller)
                 if isinstance(result, GoogleLease):
                     return result
                 await asyncio.sleep(self._delay(result, deadline))
@@ -294,14 +345,15 @@ class RedisAdmission:
             gee_admission_rejected_total.labels(**labels, reason=exc.reason).inc()
             raise
         finally:
-            self._pending.release()
+            self._pending.release(caller)
             gee_admission_wait_seconds.labels(**labels).observe(time.monotonic() - started)
 
 
 class GoogleLease:
-    def __init__(self, controller, keys, token, labels):
+    def __init__(self, controller, keys, token, labels, caller_keys=()):
         self.controller = controller
         self.keys = keys
+        self.caller_keys = list(caller_keys)
         self.token = token
         self.labels = labels
         self.status = 'ok'
@@ -318,8 +370,8 @@ class GoogleLease:
         while not self._stop.wait(interval):
             try:
                 renewed = self.controller.redis.eval(
-                    _RENEW, len(self.keys), *self.keys, self.token,
-                    math.ceil(self.controller.limits.lease_seconds * 1000),
+                    _RENEW, len(self.keys) + len(self.caller_keys), *self.keys, *self.caller_keys, self.token,
+                    math.ceil(self.controller.limits.lease_seconds * 1000), len(self.keys),
                 )
                 if not renewed:
                     logger.error('Concessão de chamada ao Earth Engine expirada durante execução')
@@ -365,7 +417,9 @@ class GoogleLease:
             self._released = True
             self._stop.set()
             try:
-                self.controller.redis.eval(_RELEASE, len(self.keys), *self.keys, self.token)
+                self.controller.redis.eval(
+                    _RELEASE, len(self.keys) + len(self.caller_keys), *self.keys, *self.caller_keys,
+                    self.token, len(self.keys))
             except redis.RedisError:
                 logger.warning('Liberação de concessão ao Earth Engine pendente de expiração')
             finally:
@@ -384,7 +438,7 @@ def _controller_for_process(pid):
         REDIS_URL, decode_responses=True, socket_connect_timeout=.25,
         socket_timeout=.25, retry_on_timeout=False,
     )
-    return RedisAdmission(client, limits)
+    return RedisAdmission(client, limits, share=configured_share())
 
 
 async def _finish_thread(function, *args, **kwargs):
