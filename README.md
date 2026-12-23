@@ -122,9 +122,44 @@ Com `TILES_V1_PUBLIC=true`, as mesmas imagens continuam públicas pela V1: feche
 
 O aplicativo de `app/v2/main.py` é um processo separado, com rotas próprias em `/api/v2/imagery` e `/api/v2/campaigns`. Quando os dois forem publicados no mesmo host, o proxy deve encaminhar a ele apenas `/api/v2/campaigns`, `/api/v2/imagery/readiness` e `/api/v2/imagery/catalog/`; o restante de `/api/v2` pertence ao aplicativo principal.
 
+### Miniatura por ponto (provider `inspace`)
+
+Só na V2. Em vez de um mapa de peças por período, o serviço pede ao Earth Engine uma única miniatura em torno do ponto inspecionado, guarda-a no cache e recorta dela as peças XYZ pedidas. As rotas são as mesmas, com `provider=inspace` e a janela:
+
+```
+GET /api/v2/layers/{landsat|s2_harmonized}/{x}/{y}/{z}?provider=inspace&lon=&lat=&half_window=&period=&year=&month=&visparam=&compositeMode=
+GET /api/v2/imagery/{layer}/{x}/{y}/{z}?provider=inspace&lon=&lat=&half_window=&imageId=&visparam=
+GET /api/v2/capabilities/?provider=inspace
+```
+
+| Parâmetro | Regra |
+|-----------|-------|
+| `lon`, `lat` | Ponto inspecionado, em graus |
+| `half_window` | Meia largura da janela no terreno, de 250 a 40.000 m |
+| `compositeMode` | `MEDIAN` (padrão): mediana sem nuvem de até 30 cenas do período, as 20 menos nubladas que cobrem o ponto e as 10 menos nubladas do restante da janela. No Landsat, também `BEST_IMAGE` (a cena menos nublada que cobre o ponto, com a nuvem visível) e `MOSAIC` (o mosaico do provider padrão). O Sentinel-2 só tem a mediana |
+
+Ano, período, visualização, zoom e identificador de cena passam pelas mesmas validações das rotas sem `provider`, com as mesmas respostas de erro, inclusive a faixa de zoom de cada rota (6 a 18 no mosaico, 3 a 18 na cena) e o corpo JSON da rota de cena para pedidos inválidos. Sem a identidade da V2, as rotas respondem 404. `compositeMode=MEDIAN` sem `provider=inspace` é recusado.
+
+A miniatura sai em EPSG:3857, com 256, 512 ou 1.024 px de lado: o menor tamanho que comporta os pixels nativos (30 m no Landsat, 10 m no Sentinel-2). O contraste é esticado do percentil 2 ao 98 dos pixels sem nuvem, com um único par de limites para as três bandas na escala da visualização, o que mantém a chave de cores das demais imagens do TVI; visualizações de índice com paleta mantêm os limites fixos.
+
+Respostas próprias do provider, sempre com `X-Tile-Provider: inspace`:
+
+| Situação | Resposta |
+|----------|----------|
+| Peça fora da janela | 200, PNG transparente, `X-Tile-Status: outside_window`, sem consulta ao Earth Engine |
+| Período ou cena sem nenhum pixel | 200, PNG transparente, `X-Tile-Status: no_data`; a ausência fica registrada por 24 h |
+| Cota do Earth Engine ocupada | 503 com `Retry-After` |
+| Miniatura não concluída em 50 s | 504, `X-Error-Reason: ee_timeout` |
+| Expressão recusada pelo Earth Engine | 502 |
+| Outra peça da mesma miniatura nos 15 s seguintes a uma dessas duas falhas | A mesma resposta, sem nova consulta ao Earth Engine |
+
+A miniatura vale 1 ano para anos encerrados e 30 dias para o ano corrente. A chave do cache inclui o conteúdo da visualização: editar uma visualização muda a imagem sem limpar o cache. Uma miniatura de Sentinel-2 com 1.024 px ocupa de 1,5 a 2,6 MB.
+
 ### Limites do Google Earth Engine
 
 Os limites `GEE_ADMISSION_*` são gravados no Redis na primeira execução (chave `gee:{admission}:policy`, sem validade) e valem para todos os processos. Um processo com limites diferentes é recusado com `policy_mismatch`, para que duas configurações não disputem a mesma cota. Para alterar os limites, pare todos os processos, remova essa chave e inicie-os com os novos valores.
+
+Na V2, uma pessoa sozinha não esgota a cota. Quem já ocupa `GEE_ADMISSION_CALLER_SHARE` vagas (padrão 5) não toma as últimas `GEE_ADMISSION_CALLER_RESERVE` (padrão 5), que ficam para quem ocupa menos; a taxa por segundo segue a mesma proporção. Com 20 vagas, uma pessoa sozinha chega a 15. A reserva `0` desliga a regra. Esses dois valores não fazem parte da política gravada e podem mudar sem parar os processos. No BDC, a última vaga de leitura nunca vai para quem já ocupa outra. Contas de serviço, tarefas em segundo plano e a V1, que não identifica quem pede, ficam fora dessa divisão.
 
 ## 📊 Console de Administração
 
@@ -161,8 +196,6 @@ pytest
 
 # Linting
 ruff check .
-Na V2, uma pessoa sozinha não esgota a cota. Quem já ocupa `GEE_ADMISSION_CALLER_SHARE` vagas (padrão 5) não toma as últimas `GEE_ADMISSION_CALLER_RESERVE` (padrão 5), que ficam para quem ocupa menos; a taxa por segundo segue a mesma proporção. Com 20 vagas, uma pessoa sozinha chega a 15. A reserva `0` desliga a regra. Esses dois valores não fazem parte da política gravada e podem mudar sem parar os processos. No BDC, a última vaga de leitura nunca vai para quem já ocupa outra. Contas de serviço, tarefas em segundo plano e a V1, que não identifica quem pede, ficam fora dessa divisão.
-
 
 # Type checking
 mypy app/

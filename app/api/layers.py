@@ -22,7 +22,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 import ee
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from app.modules.stac.regional import GridSelection, InspectionHint
 from fastapi.responses import Response, StreamingResponse
 from PIL import Image
@@ -585,7 +585,15 @@ async def s2_harmonized(x: int, y: int, z: int,
                         year: int = datetime.now().year,
                         month: int = datetime.now().month,
                         visparam: str = "tvi-red",
-                        provider: Literal["stac"] | None = None, campaign_id: str | None = None):
+                        provider: Literal["stac", "inspace"] | None = None, campaign_id: str | None = None,
+                        lon: float | None = Query(None, ge=-180, le=180),
+                        lat: float | None = Query(None, gt=-90, lt=90),
+                        half_window: int | None = Query(None, ge=250, le=40_000)):
+    if provider == "inspace":
+        from app.modules.inspace.service import tile_response
+        return await tile_response(request, layer="s2_harmonized", x=x, y=y, z=z, lon=lon, lat=lat,
+                                   half_window=half_window, period=period, year=year, month=month,
+                                   visparam=visparam)
     if provider == "stac":
         from app.modules.stac.access import tile_response
         return await tile_response(request, campaign_id, layer='s2_harmonized', x=x, y=y, z=z,
@@ -610,9 +618,19 @@ async def landsat(x: int, y: int, z: int,
                   year: int = datetime.now().year,
                   month: int = datetime.now().month,
                   visparam: str = "landsat-tvi-false",
-                  compositeMode: Literal["MOSAIC", "BEST_IMAGE"] = "BEST_IMAGE",
-                  provider: Literal["stac"] | None = None, campaign_id: str | None = None):
-    if provider == "stac":
+                  compositeMode: Literal["MOSAIC", "BEST_IMAGE", "MEDIAN"] | None = None,
+                  provider: Literal["stac", "inspace"] | None = None, campaign_id: str | None = None,
+                  lon: float | None = Query(None, ge=-180, le=180),
+                  lat: float | None = Query(None, gt=-90, lt=90),
+                  half_window: int | None = Query(None, ge=250, le=40_000)):
+    if provider == "inspace":
+        from app.modules.inspace.service import tile_response
+        return await tile_response(request, layer="landsat", x=x, y=y, z=z, lon=lon, lat=lat,
+                                   half_window=half_window, period=period, year=year, month=month,
+                                   visparam=visparam, composite=compositeMode)
+    # A mediana só existe na miniatura por ponto; nos demais métodos a recusa vem da validação abaixo.
+    compositeMode = compositeMode or "BEST_IMAGE"
+    if provider == "stac" and compositeMode != "MEDIAN":
         from app.modules.stac.access import tile_response
         return await tile_response(request, campaign_id, layer='landsat', x=x, y=y, z=z, period=period,
                                    year=year, month=month, visparam=visparam, composite_mode=compositeMode)

@@ -1,0 +1,231 @@
+"""Imagem do TVI servida a partir de uma única miniatura do Earth Engine em torno do ponto."""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import io
+import json
+from datetime import datetime, timezone
+from functools import lru_cache
+
+import ee
+from fastapi import HTTPException
+from fastapi.responses import Response
+from PIL import Image
+from starlette.concurrency import run_in_threadpool
+
+from app.cache.cache import (
+    PNG_TTL, PNG_TTL_HISTORICAL,
+    aget_meta as get_meta, aget_png as get_png, aset_meta as set_meta, aset_png as set_png,
+    atile_lock as tile_lock,
+)
+from app.cache.errors import TileLockUnavailable
+from app.core.circuit_breaker import get_ee_circuit_breaker
+from app.core.config import logger
+from app.core.errors import REASON_UNAVAILABLE, tile_error_response
+from app.core.gee_admission import GoogleAdmissionError, call_gee
+from app.core.gee_pool import gee_retry
+from app.utils.http import EarthEngineRateLimitedError, http_get_bytes
+from app.v2.gateway import principal
+from app.visualization.validation import validate_landsat_request
+from app.visualization.vis_params_db import get_landsat_vis_params_async
+from app.visualization.vis_params_loader import get_landsat_collection
+
+from . import render
+from .window import TILE, Window
+
+# Compõe a chave do cache: muda quando a forma de gerar a miniatura muda.
+VERSION = 1
+MIN_HALF_WINDOW, MAX_HALF_WINDOW = 250, 40_000
+# Abaixo dos 60 s que a tvi-api espera pela imagem.
+DEADLINE_SECONDS = 50
+DOWNLOAD_TIMEOUT_SECONDS = 45
+ABSENCE_TTL = 24 * 3600
+# As peças de uma célula pedem a mesma miniatura: depois de uma falha, as que esperavam a vez
+# recebem a mesma recusa em vez de repetir a geração, cada uma por até DEADLINE_SECONDS.
+FAILURE_TTL = 15
+
+
+class _Refused(Exception):
+    def __init__(self, response: Response):
+        self.response = response
+
+
+def _encode(image: Image.Image) -> bytes:
+    output = io.BytesIO()
+    image.save(output, format='PNG')
+    return output.getvalue()
+
+
+@lru_cache(maxsize=1)
+def _transparent() -> bytes:
+    return _encode(Image.new('RGBA', (TILE, TILE), (0, 0, 0, 0)))
+
+
+def _response(data: bytes, status: str | None = None) -> Response:
+    headers = {'X-Tile-Provider': 'inspace'}
+    if status:
+        headers.update({'X-Tile-Status': status, 'Cache-Control': 'no-store'})
+    return Response(data, media_type='image/png', headers=headers)
+
+
+def _cache_key(layer, window, lon, lat, half_window, subject, vis) -> str:
+    # O conteúdo da visualização entra na chave: editá-la muda a imagem sem limpar o cache.
+    content = json.dumps({
+        'version': VERSION, 'layer': layer, 'subject': subject, 'vis': vis,
+        'lon': round(lon, 6), 'lat': round(lat, 6), 'half_window': half_window, 'size': window.size,
+    }, sort_keys=True, default=list)
+    return f'inspace/v{VERSION}/{layer}/{hashlib.sha256(content.encode()).hexdigest()}.png'
+
+
+@gee_retry()
+def _thumbnail_url(layer, window, lon, lat, half_window, vis, dates, composite, image_id) -> str:
+    region = ee.Geometry.Rectangle(window.bounds, 'EPSG:3857', False)
+    image = render.render(layer, region, ee.Geometry.Point([lon, lat]), half_window, vis,
+                          dates=dates, composite=composite, image_id=image_id)
+    return call_gee(render.thumbnail_url, image, window)
+
+
+def _piece(data: bytes, window: Window, x: int, y: int, z: int) -> bytes:
+    with Image.open(io.BytesIO(data)) as thumbnail:
+        return _encode(window.crop(thumbnail.convert('RGBA'), x, y, z))
+
+
+def _is_empty(data: bytes, window: Window) -> bool:
+    with Image.open(io.BytesIO(data)) as thumbnail:
+        if thumbnail.size != (window.size, window.size):
+            raise HTTPException(502, 'Miniatura do Earth Engine com tamanho inesperado')
+        return thumbnail.convert('RGBA').getchannel('A').getextrema()[1] == 0
+
+
+async def _period(layer, period, year, month, visparam, composite):
+    from app.api import layers
+    composite = composite if layer == 'landsat' and composite else 'MEDIAN'
+    if layer == 'landsat':
+        refusal = validate_landsat_request(year, visparam, 'BEST_IMAGE' if composite == 'MEDIAN' else composite)
+        if refusal is not None:
+            raise _Refused(tile_error_response(status_code=refusal.status_code, reason=refusal.reason))
+    await layers._check_capability(layer, year, period, visparam)
+    dates = layers._build_periods(period, year, month)
+    if layer == 'landsat':
+        vis = await get_landsat_vis_params_async(visparam, get_landsat_collection(year))
+    else:
+        vis = await layers._vis_param(visparam)
+    ttl = PNG_TTL_HISTORICAL if year < datetime.now(timezone.utc).year else PNG_TTL
+    return {'dates': dates, 'composite': composite}, vis, ttl
+
+
+async def _scene(layer, image_id, visparam):
+    from app.api import imagery
+    imagery._validate_image_id(layer, image_id)
+    if layer == 'landsat':
+        vis = await imagery._vis_param_for_landsat(visparam or 'landsat-tvi-false', image_id)
+    else:
+        vis = await imagery._vis_param_for_s2(visparam or 'tvi-red')
+    return {'image_id': image_id}, vis, PNG_TTL
+
+
+async def _thumbnail(key, ttl, window, build) -> bytes | None:
+    """Miniatura do cache ou recém-gerada; ``None`` quando o período não tem imagem."""
+    absence, failure = f'{key}:absent', f'{key}:failed'
+
+    async def cached():
+        data = await get_png(key)
+        if data:
+            return data, False
+        failed = await get_meta(failure)
+        if failed:
+            raise _Refused(tile_error_response(status_code=failed['status'], reason=failed['reason']))
+        return None, bool(await get_meta(absence))
+
+    async def refuse(status, reason):
+        await _record_failure(breaker)
+        await set_meta(failure, {'status': status, 'reason': reason}, ttl=FAILURE_TTL)
+        return _Refused(tile_error_response(status_code=status, reason=reason))
+
+    data, absent = await cached()
+    if data or absent:
+        return data
+    async with tile_lock(key) as should_generate:
+        data, absent = await cached()
+        if data or absent:
+            return data
+        if not should_generate:
+            raise _Refused(tile_error_response(status_code=503, reason='cache_busy', retry_after=1))
+        breaker = get_ee_circuit_breaker()
+        if await breaker.is_open():
+            raise _Refused(tile_error_response(
+                status_code=503, reason='ee_unavailable', retry_after=await breaker.seconds_until_retry()))
+        try:
+            async with asyncio.timeout(DEADLINE_SECONDS):
+                data = await http_get_bytes(await build(), max_retries=1, timeout=DOWNLOAD_TIMEOUT_SECONDS)
+        except (GoogleAdmissionError, TileLockUnavailable):
+            raise
+        except EarthEngineRateLimitedError as exc:
+            await _record_failure(breaker)
+            raise _Refused(tile_error_response(
+                status_code=503, reason='ee_unavailable', retry_after=max(1, round(getattr(exc, 'retry_after', 5)))))
+        except TimeoutError:
+            raise await refuse(504, 'ee_timeout')
+        except HTTPException as exc:
+            if exc.status_code == 503:
+                await _record_failure(breaker)
+                raise
+            logger.error('Miniatura não baixada do Earth Engine: {}', exc.detail)
+            raise await refuse(502, REASON_UNAVAILABLE) from exc
+        except ee.EEException as exc:
+            logger.error('Miniatura recusada pelo Earth Engine: {}', exc)
+            raise await refuse(502, REASON_UNAVAILABLE) from exc
+        await breaker.record_success()
+        if _is_empty(data, window):
+            await set_meta(absence, {'date': datetime.now(timezone.utc).isoformat()}, ttl=ABSENCE_TTL)
+            return None
+        await set_png(key, data, ttl=ttl, background=False)
+        return data
+
+
+async def _record_failure(breaker):
+    try:
+        await breaker.record_failure()
+    except Exception:
+        logger.exception('Falha ao registrar evento no CB')
+
+
+async def tile_response(request, *, layer, x, y, z, lon, lat, half_window, visparam,
+                        composite=None, period=None, year=None, month=None, image_id=None) -> Response:
+    from app.api import imagery, layers
+    if principal(request) is None:
+        raise HTTPException(404)
+    try:
+        if lon is None or lat is None or half_window is None:
+            raise HTTPException(400, 'lon, lat e half_window são obrigatórios')
+        if image_id is None:
+            layers._check_zoom(z)
+            subject, vis, ttl = await _period(layer, period, year, month, visparam, composite)
+        else:
+            imagery._validate_layer(layer)
+            imagery._check_zoom(z)
+            subject, vis, ttl = await _scene(layer, image_id, visparam)
+        window = Window.around(lon, lat, half_window, render.NATIVE_SCALE[layer])
+        if not window.intersects(x, y, z):
+            return _response(_transparent(), 'outside_window')
+        key = _cache_key(layer, window, lon, lat, half_window, subject, vis)
+
+        async def build():
+            return await layers._run_ee_builder(
+                _thumbnail_url, layer, window, lon, lat, half_window, vis,
+                subject.get('dates'), subject.get('composite'), image_id)
+
+        data = await _thumbnail(key, ttl, window, build)
+        if data is None:
+            return _response(_transparent(), 'no_data')
+        return _response(await run_in_threadpool(_piece, data, window, x, y, z))
+    except _Refused as refusal:
+        return refusal.response
+    except (GoogleAdmissionError, TileLockUnavailable, HTTPException) as exc:
+        if image_id is not None and isinstance(exc, HTTPException) and exc.status_code < 500:
+            # A rota de cena responde em JSON aos pedidos inválidos, com ou sem ``provider``.
+            raise
+        if not isinstance(exc, HTTPException) or exc.status_code >= 500:
+            logger.warning('Imagem inspace {}/{}/{}/{} indisponível: {}', layer, x, y, z, exc)
+        return tile_error_response.from_exception(exc)

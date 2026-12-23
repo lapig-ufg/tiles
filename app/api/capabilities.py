@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/capabilities", tags=["Capabilities"])
 
 @router.get("/")
-async def get_capabilities(request: Request, provider: Literal['stac'] | None = None,
+async def get_capabilities(request: Request, provider: Literal['stac', 'inspace'] | None = None,
                            campaign_id: str | None = None):
     """
     Get all available capabilities.
@@ -25,8 +25,16 @@ async def get_capabilities(request: Request, provider: Literal['stac'] | None = 
         return [dict(provider='stac', name=config['layer'], year=config['years'],
                      satellite='landsat' if config['layer'] == 'landsat' else 'sentinel',
                      period=['WET', 'DRY', 'MONTH'], visparam=config['profiles'])]
-    provider = get_capabilities_provider()
-    return await provider.get_capabilities()
+    capabilities = await get_capabilities_provider().get_capabilities()
+    if provider == 'inspace':
+        from app.modules.inspace import render, service
+        from app.v2.gateway import principal
+        if principal(request) is None:
+            raise HTTPException(404)
+        return [dict(collection, provider='inspace', compositeMode=list(render.COMPOSITES[collection['name']]),
+                     halfWindow={'min': service.MIN_HALF_WINDOW, 'max': service.MAX_HALF_WINDOW})
+                for collection in capabilities['collections'] if collection['name'] in render.COMPOSITES]
+    return capabilities
 
 @router.get("/legacy")
 async def get_legacy_capabilities():

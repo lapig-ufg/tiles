@@ -417,7 +417,15 @@ async def image_tile(
     request: Request,
     imageId: str = Query(..., description="ID completo da imagem (ex: COPERNICUS/S2_HARMONIZED/...)"),
     visparam: Optional[str] = Query(None),
+    provider: Literal["inspace"] | None = None,
+    lon: float | None = Query(None, ge=-180, le=180),
+    lat: float | None = Query(None, gt=-90, lt=90),
+    half_window: int | None = Query(None, ge=250, le=40_000),
 ):
+    if provider == "inspace":
+        from app.modules.inspace.service import tile_response
+        return await tile_response(request, layer=layer, x=x, y=y, z=z, lon=lon, lat=lat,
+                                   half_window=half_window, visparam=visparam, image_id=imageId)
     _validate_layer(layer)
     _check_zoom(z)
     _validate_image_id(layer, imageId)
