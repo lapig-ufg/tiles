@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pymongo import MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
+from app.caller import current_caller
+
 from .transport import ServicePaused, digest
 from .collection_policy import supports_criterion
 
@@ -117,11 +119,24 @@ class OriginAdmission:
         if self.origin.find_one({'_id': 'paused', 'paused': True}):
             raise ServicePaused('Origem BDC pausada')
 
+    def _release(self, slot_id, token):
+        self.origin.update_one({'_id': slot_id, 'token': token},
+                               {'$set': {'lease_until': datetime.now(timezone.utc)},
+                                '$unset': {'token': '', 'caller': ''}})
+
+    def _last_slot_of_repeated_caller(self, caller, total, now):
+        # A contagem vem depois da ocupação: entre pedidos simultâneos, o último a contar enxerga todos.
+        active = [lease.get('caller') for lease in self.origin.find(
+            {'_id': {'$in': [f'origin:{slot}' for slot in range(total)]}, 'lease_until': {'$gt': now}},
+            {'caller': 1})]
+        return len(active) >= total and active.count(caller) > 1
+
     @contextmanager
     def origin_admission(self, *, background=False):
         self.check_origin()
         now = datetime.now(timezone.utc)
         token = uuid.uuid4().hex
+        caller = None if background else current_caller()
         claimed = None
         # Um quarto da capacidade, com mínimo de uma vaga, fica reservado à inspeção.
         total, background_slots = self.capacity()
@@ -134,12 +149,15 @@ class OriginAdmission:
                 pass
             claimed = self.origin.find_one_and_update(
                 {'_id': slot_id, 'lease_until': {'$lte': now}},
-                {'$set': {'token': token, 'lease_until': now + timedelta(seconds=LEASE_SECONDS)}},
+                {'$set': {'token': token, 'caller': caller, 'lease_until': now + timedelta(seconds=LEASE_SECONDS)}},
                 return_document=ReturnDocument.AFTER)
             if claimed:
                 break
         if not claimed:
             raise OriginSaturated('Orçamento agregado de leituras BDC ocupado')
+        if caller and self._last_slot_of_repeated_caller(caller, total, now):
+            self._release(claimed['_id'], token)
+            raise OriginSaturated('Última vaga de leitura BDC reservada aos demais usuários')
         stop = Event()
         lost = Event()
         def check():
@@ -170,8 +188,7 @@ class OriginAdmission:
         finally:
             stop.set()
             heartbeat.join()
-            self.origin.update_one({'_id': claimed['_id'], 'token': token},
-                                   {'$set': {'lease_until': datetime.now(timezone.utc)}, '$unset': {'token': ''}})
+            self._release(claimed['_id'], token)
 
 
 class SelectionJobStore(OriginAdmission):

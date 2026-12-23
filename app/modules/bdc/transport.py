@@ -4,6 +4,7 @@ import json
 import os
 import re
 import threading
+from contextvars import copy_context
 import time
 from contextlib import contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -276,9 +277,11 @@ class RangeBridge:
                     self.send_error(502)
 
         self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        # As leituras do GDAL chegam por esta thread: sem o contexto de quem pediu a imagem,
+        # a divisão das vagas por pessoa não enxergaria o usuário.
         self.thread = threading.Thread(
-            target=self.server.serve_forever,
-            kwargs={"poll_interval": 0.01},
+            target=copy_context().run,
+            args=(self.server.serve_forever, 0.01),
             daemon=True,
         )
         self.thread.start()
