@@ -27,7 +27,9 @@ def test_indices():
     assert series.indices('landsat', '02', 10000, 20000, 7000) == {'ndvi': None, 'ndwi': None}
     assert series.indices('s2_harmonized', '04.00', 1000, 1000, 1000) == {'ndvi': None, 'ndwi': None}
     assert series.clear('landsat', 64)
-    for invalid in (1, 2, 4, 8, 16, None):
+    for qa in range(256):
+        assert series.clear('landsat', qa) == (qa & 25 == 0)
+    for invalid in (1, 8, 16, None):
         assert not series.clear('landsat', invalid)
     assert series.clear('s2_harmonized', 6)
     assert not series.clear('s2_harmonized', 9)
@@ -102,3 +104,27 @@ def test_api_requires_stac_point(monkeypatch):
     monkeypatch.setattr(series, 'snapshot', Mock(return_value={'rows': []}))
     assert client.get(url, headers=headers).json() == {'rows': []}
     assert client.get(url.replace('2024', '2027'), headers=headers).status_code == 422
+
+
+def test_series_with_authorized_context(monkeypatch):
+    app = FastAPI()
+    app.include_router(layers.router)
+    client = TestClient(app)
+    campaign = '66310d27-b1d1-4ceb-af6e-9bcb91db458d'
+    context = dict(campaign_id=campaign, layer='landsat', first=2020, last=2024, lon=-49.5, lat=-16.7)
+    path = '/stac/series/context'
+    monkeypatch.setattr(access, 'read_secret', lambda _: 'x' * 64)
+    monkeypatch.setattr(access, 'settings', {'STAC_ENABLED': True, 'STAC_CAMPAIGNS': [campaign]})
+    monkeypatch.setattr(access, 'fetch_campaign', AsyncMock(side_effect=AssertionError))
+    monkeypatch.setattr(series, 'snapshot', Mock(return_value={'rows': []}))
+    headers = {'Authorization': 'Bearer ' + 'x' * 64}
+    assert client.post(path, json=context).status_code == 401
+    for change in [dict(lon=180), dict(first=2025), dict(lat=90), dict(url='other'), dict(layer='unknown')]:
+        assert client.post(path, json=context | change, headers=headers).status_code == 422
+    other = context | dict(campaign_id='aaeffdd1-e759-434d-a451-6c408b99fd37')
+    assert client.post(path, json=other, headers=headers).status_code == 403
+    series.snapshot.assert_not_called()
+    result = client.post(path, json=context, headers=headers)
+    assert result.json() == {'rows': []}
+    assert 'no-store' in result.headers['cache-control']
+    series.snapshot.assert_called_once_with('landsat', (-49.5, -16.7), 2020, 2024)

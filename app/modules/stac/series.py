@@ -45,7 +45,8 @@ def clear(layer, quality):
     if quality is None:
         return False
     if layer == 'landsat':
-        return quality & 0b11111 == 0
+        # As séries históricas excluem nuvem e sombra, sem dilatar a máscara.
+        return quality & ((1 << 0) | (1 << 3) | (1 << 4)) == 0
     return quality in (4, 5, 6, 7)
 
 
@@ -124,7 +125,8 @@ def months(layer, xy, first, last, today):
         raise ValueError('Ponto inválido')
     if not 1985 <= first <= last <= today.year:
         raise ValueError('Período inválido')
-    prefix = 'stac:series:v1:' + fingerprint([layer, xy]) + ':'
+    version = 'v2' if layer == 'landsat' else 'v1'
+    prefix = f'stac:series:{version}:' + fingerprint([layer, xy]) + ':'
     for year in range(last, first - 1, -1):
         for month in range(today.month if year == today.year else 12, 0, -1):
             start = date(year, month, 1)
