@@ -34,12 +34,15 @@ PROTECTED_MODULES: tuple[str, ...] = (
 def reset_app_imports() -> None:
     """Remove módulos `app.*` de sys.modules para forçar re-import com stubs
     frescos. Preserva módulos globalmente estatefuis (ver PROTECTED_MODULES)."""
-    for m in list(sys.modules):
-        if not (m.startswith("app.") or m == "app"):
-            continue
+    loaded = snapshot_app_imports()
+    for m, module in loaded.items():
         if any(m == p or m.startswith(p + ".") for p in PROTECTED_MODULES):
             continue
-        sys.modules.pop(m, None)
+        del sys.modules[m]
+        # `from app.x import y` lê o atributo do pacote antes de consultar sys.modules.
+        parent, _, child = m.rpartition(".")
+        if parent in loaded and vars(loaded[parent]).get(child) is module:
+            delattr(loaded[parent], child)
 
 
 def snapshot_app_imports() -> dict:
@@ -53,6 +56,10 @@ def restore_app_imports(snapshot: dict) -> None:
     posteriores encontra o stub em vez do módulo real."""
     reset_app_imports()
     sys.modules.update(snapshot)
+    for name, module in snapshot.items():
+        parent, _, child = name.rpartition(".")
+        if parent in snapshot:
+            setattr(snapshot[parent], child, module)
 
 
 @pytest.fixture(autouse=True)
@@ -64,7 +71,14 @@ def _isolamento_de_modulos_app():
     teste posterior encontra o stub (ou uma classe reimportada) em vez do
     módulo original."""
     snapshot = snapshot_app_imports()
+    database = snapshot.get("app.core.database")
+    metadata = getattr(getattr(database, "Base", None), "metadata", None)
+    tables = set(metadata.tables) if metadata is not None else set()
     yield
+    # A restauração dos módulos também descarta tabelas registradas no Base preexistente pelo teste.
+    if metadata is not None:
+        for key in set(metadata.tables) - tables:
+            metadata.remove(metadata.tables[key])
     restore_app_imports(snapshot)
 
 
