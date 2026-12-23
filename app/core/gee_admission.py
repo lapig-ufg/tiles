@@ -31,14 +31,20 @@ from app.core.metrics import (
 )
 
 
+POLICY_KEY = 'gee:{admission}:policy'
+
 _ACQUIRE = """
+local policy = redis.call('GET', KEYS[#KEYS])
+if (not policy and ARGV[9] == '1') or (policy and policy ~= ARGV[8]) then
+    return {0, 1, 'policy_mismatch'}
+end
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
 local token, ttl = ARGV[1], tonumber(ARGV[2])
 local concurrency, rate = tonumber(ARGV[3]), tonumber(ARGV[4])
 local bg_concurrency, bg_rate = tonumber(ARGV[5]), tonumber(ARGV[6])
 local background = ARGV[7] == '1'
-for i = 1, #KEYS, 5 do
+for i = 1, #KEYS - 1, 5 do
     redis.call('ZREMRANGEBYSCORE', KEYS[i], '-inf', now)
     redis.call('ZREMRANGEBYSCORE', KEYS[i+1], '-inf', now-1000)
     redis.call('ZREMRANGEBYSCORE', KEYS[i+2], '-inf', now)
@@ -64,7 +70,7 @@ for i = 1, #KEYS, 5 do
         return {0, math.max(1, tonumber(oldest[2])+1000-now), 'rate'}
     end
 end
-for i = 1, #KEYS, 5 do
+for i = 1, #KEYS - 1, 5 do
     redis.call('ZADD', KEYS[i], now+ttl, token)
     redis.call('PEXPIRE', KEYS[i], ttl)
     redis.call('ZADD', KEYS[i+1], now, token)
@@ -153,6 +159,28 @@ class AdmissionLimits:
                 raise ValueError(f'{name} inválido')
 
 
+def configured_limits():
+    return AdmissionLimits(**{
+        field: settings.get('GEE_ADMISSION_' + field.upper(), default)
+        for field, default in vars(AdmissionLimits()).items()
+    })
+
+
+def policy_signature(limits):
+    values = {name: (int(value) if isinstance(value, int) and name in
+              ('max_concurrent', 'rate_per_second', 'interactive_reserve', 'interactive_rate_reserve')
+              else float(value)) for name, value in vars(limits).items()}
+    encoded = json.dumps(['gee-admission-v1', values], sort_keys=True, separators=(',', ':'), allow_nan=False)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def provision_policy(client, limits):
+    signature = policy_signature(limits)
+    if not client.set(POLICY_KEY, signature, nx=True) and client.get(POLICY_KEY) not in (signature, signature.encode()):
+        raise GoogleAdmissionError(1, 'policy_mismatch')
+    return signature
+
+
 def _retry_after(value, fallback: float) -> float:
     if value is not None:
         try:
@@ -178,7 +206,8 @@ def _labels(operation, background):
 
 
 class RedisAdmission:
-    def __init__(self, redis_client, limits: AdmissionLimits):
+    def __init__(self, redis_client, limits: AdmissionLimits, *, require_policy=False):
+        self.require_policy = require_policy
         self.redis = redis_client
         self.limits = limits
         self._pending = threading.BoundedSemaphore(32)
@@ -225,10 +254,10 @@ class RedisAdmission:
         limits = self.limits
         try:
             result = self.redis.eval(
-                _ACQUIRE, len(keys), *keys, token, math.ceil(limits.lease_seconds * 1000),
+                _ACQUIRE, len(keys) + 1, *keys, POLICY_KEY, token, math.ceil(limits.lease_seconds * 1000),
                 limits.max_concurrent, limits.rate_per_second,
                 limits.max_concurrent - limits.interactive_reserve,
-                limits.rate_per_second - limits.interactive_rate_reserve, int(background),
+                limits.rate_per_second - limits.interactive_rate_reserve, int(background), policy_signature(limits), int(self.require_policy),
             )
         except redis.RedisError as exc:
             raise GoogleAdmissionError(1, 'coordinator_unavailable') from exc
@@ -237,6 +266,8 @@ class RedisAdmission:
     @staticmethod
     def _delay(result, deadline):
         _, delay_ms, reason = result
+        if reason in ('policy_mismatch', b'policy_mismatch'):
+            raise GoogleAdmissionError(1, 'policy_mismatch')
         remaining = deadline - time.monotonic()
         delay = max(.001, delay_ms / 1000)
         if isinstance(reason, bytes):
@@ -348,10 +379,7 @@ def get_admission_controller():
 
 @lru_cache(maxsize=1)
 def _controller_for_process(pid):
-    limits = AdmissionLimits(**{
-        field: settings.get('GEE_ADMISSION_' + field.upper(), default)
-        for field, default in vars(AdmissionLimits()).items()
-    })
+    limits = configured_limits()
     client = redis.Redis.from_url(
         REDIS_URL, decode_responses=True, socket_connect_timeout=.25,
         socket_timeout=.25, retry_on_timeout=False,
