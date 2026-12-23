@@ -79,6 +79,8 @@ def profiles(collection, item=None):
                     else "BOA: aparência diferente do TOA servido pelo TVI. Offset explícito por produto/baseline.",
                 )
             )
+            if source == 'landsat-2' and name == 'landsat-tvi-true':
+                result[-1]['sampling'] = 'pixel-center-v1'
         proposed_path = Path(__file__).parent / "proposed-visparams.json"
         if not landsat and proposed_path.exists():
             for name, value in json.loads(proposed_path.read_text()).items():

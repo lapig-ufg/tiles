@@ -36,7 +36,10 @@ def tile_key(collection, item, profile, z, x, y):
     for value in (collection, item, profile):
         identifier(value)
     tile_region(x, y, z)
-    return 'bdc/' + digest(dict(renderer=renderer_revision(), collection=collection, item=item,
+    renderer = renderer_revision()
+    if collection == 'landsat-2' and profile == 'landsat-tvi-true' and z >= 13:
+        renderer = digest([renderer, 'pixel-center-v1'])
+    return 'bdc/' + digest(dict(renderer=renderer, collection=collection, item=item,
                                profile=profile, xyz=[x, y, z], format='png')) + '.png'
 
 

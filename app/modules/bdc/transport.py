@@ -286,7 +286,8 @@ class RangeBridge:
 
     def url(self, remote):
         validate_url(remote)
-        path = "/" + digest(remote) + ".tif"
+        namespace = getattr(self.transport, "bridge_namespace", None)
+        path = "/" + digest([namespace, remote] if namespace else remote) + ".tif"
         self.urls[path] = remote
         return f"http://127.0.0.1:{self.server.server_port}{path}"
 

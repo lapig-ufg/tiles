@@ -17,6 +17,7 @@ from rio_tiler.io import Reader
 
 from .catalog import STAC, parse_acquisition_datetime, tile_region
 from .collection_policy import is_cbers, supports_criterion
+from .native_grid import sample_centers
 from .profiles import collection_summary, profiles
 from .transport import RangeBridge, Transport, atomic_write, digest, file_lock
 from .visualization import GDAL_OPTIONS, visualize
@@ -310,62 +311,7 @@ class BdcService:
         return data, stats
 
     def render_pixels(self, remote, item, profile, x, y, z, diagnostics=None):
-        arrays, masks = [], []
-        with RangeBridge(remote) as bridge, rasterio.Env(**GDAL_OPTIONS):
-            try:
-                for name in profile["bands"]:
-                    asset = item["assets"][name]
-                    url = asset["href"]
-                    if urlsplit(
-                        url
-                    ).hostname != "data.inpe.br" or "tiff" not in asset.get("type", ""):
-                        raise ValueError("Asset não é um COG público do BDC")
-                    with Reader(bridge.url(url)) as reader:
-                        if profile.get('native_rgb'):
-                            colors = tuple(color.name for color in reader.dataset.colorinterp)
-                            if (colors not in {('red', 'green', 'blue'), ('red', 'green', 'blue', 'alpha')}
-                                    or any(dtype != 'uint8' for dtype in reader.dataset.dtypes)):
-                                raise ValueError('Raster incompatível com a composição RGB de 8 bits')
-                        declared = (
-                            asset.get("raster:bands") or asset.get("eo:bands") or [{}]
-                        )
-                        nodata = declared[0].get("nodata", reader.dataset.nodata)
-                        tile = reader.tile(
-                            x,
-                            y,
-                            z,
-                            tilesize=256,
-                            nodata=nodata,
-                            resampling_method="nearest",
-                            reproject_method="nearest",
-                        )
-                        arrays.extend(tile.array.data)
-                        masks.extend(~np.ma.getmaskarray(tile.array))
-            except TileOutsideBounds:
-                if diagnostics is not None:
-                    diagnostics.update(stage='outside_asset_bounds', outside_band=name,
-                                       bands=list(profile['bands']), width=256, height=256)
-                return np.zeros((256, 256, 4), dtype="uint8")
-        expected = 2 if profile["ndvi"] else 3
-        if len(arrays) != expected:
-            raise ValueError("Número de bandas incompatível com a composição")
-        if any(np.shape(mask) != (256, 256) for mask in masks):
-            raise ValueError('Dimensões da máscara incompatíveis com o tile')
-        valid = np.asarray(masks, dtype=bool).all(axis=0)
-        if diagnostics is not None:
-            diagnostics.update(stage='source_masks_before_visualization', read_complete=True,
-                               bands=list(profile['bands']), width=256, height=256,
-                               raw_valid_pixels=int(np.count_nonzero(valid)),
-                               valid_pixels_by_band=[int(np.count_nonzero(mask)) for mask in masks])
-        data = np.asarray(arrays, dtype=float) * profile["scale"] + profile["offset"]
-        return visualize(
-            data,
-            valid,
-            profile["min"],
-            profile["max"],
-            profile["gamma"],
-            profile["ndvi"],
-        )
+        return render_pixels(remote, item, profile, x, y, z, diagnostics)
 
 
 def selection_metadata(result, collection, *, remove_items=False):
@@ -376,3 +322,67 @@ def selection_metadata(result, collection, *, remove_items=False):
                                 if parse_acquisition_datetime(value) is not None), None)
         row['profiles'] = [profile['id'] for profile in profiles(collection, item)]
     return result
+
+
+def render_pixels(remote, item, profile, x, y, z, diagnostics=None):
+    arrays, masks = [], []
+    with RangeBridge(remote) as bridge, rasterio.Env(**GDAL_OPTIONS):
+        try:
+            for name in profile["bands"]:
+                asset = item["assets"][name]
+                url = asset["href"]
+                if urlsplit(
+                    url
+                ).hostname != "data.inpe.br" or "tiff" not in asset.get("type", ""):
+                    raise ValueError("Asset não é um COG público do BDC")
+                with Reader(bridge.url(url)) as reader:
+                    if profile.get('native_rgb'):
+                        colors = tuple(color.name for color in reader.dataset.colorinterp)
+                        if (colors not in {('red', 'green', 'blue'), ('red', 'green', 'blue', 'alpha')}
+                                or any(dtype != 'uint8' for dtype in reader.dataset.dtypes)):
+                            raise ValueError('Raster incompatível com a composição RGB de 8 bits')
+                    declared = (
+                        asset.get("raster:bands") or asset.get("eo:bands") or [{}]
+                    )
+                    nodata = declared[0].get("nodata", reader.dataset.nodata)
+                    if profile.get('sampling') == 'pixel-center-v1' and z >= 13:
+                        band = sample_centers(reader.dataset, x, y, z, nodata)
+                        arrays.append(band.filled(0))
+                        masks.append(~np.ma.getmaskarray(band))
+                        continue
+                    tile = reader.tile(
+                        x,
+                        y,
+                        z,
+                        tilesize=256,
+                        nodata=nodata,
+                        resampling_method="nearest",
+                        reproject_method="nearest",
+                    )
+                    arrays.extend(tile.array.data)
+                    masks.extend(~np.ma.getmaskarray(tile.array))
+        except TileOutsideBounds:
+            if diagnostics is not None:
+                diagnostics.update(stage='outside_asset_bounds', outside_band=name,
+                                   bands=list(profile['bands']), width=256, height=256)
+            return np.zeros((256, 256, 4), dtype="uint8")
+    expected = 2 if profile["ndvi"] else 3
+    if len(arrays) != expected:
+        raise ValueError("Número de bandas incompatível com a composição")
+    if any(np.shape(mask) != (256, 256) for mask in masks):
+        raise ValueError('Dimensões da máscara incompatíveis com o tile')
+    valid = np.asarray(masks, dtype=bool).all(axis=0)
+    if diagnostics is not None:
+        diagnostics.update(stage='source_masks_before_visualization', read_complete=True,
+                           bands=list(profile['bands']), width=256, height=256,
+                           raw_valid_pixels=int(np.count_nonzero(valid)),
+                           valid_pixels_by_band=[int(np.count_nonzero(mask)) for mask in masks])
+    data = np.asarray(arrays, dtype=float) * profile["scale"] + profile["offset"]
+    return visualize(
+        data,
+        valid,
+        profile["min"],
+        profile["max"],
+        profile["gamma"],
+        profile["ndvi"],
+    )

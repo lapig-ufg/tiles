@@ -178,7 +178,7 @@ def test_profiles_render_real_rasters_with_channel_order_and_nodata(
     monkeypatch.setattr(service, "RangeBridge", LocalBridge)
     item = {"assets": assets}
     profile = profiles(collection, item)[0]
-    rgba = service.BdcService(tmp_path).render_pixels(None, item, profile, 0, 0, 0)
+    rgba = service.render_pixels(None, item, profile, 0, 0, 0)
     assert rgba.shape == (256, 256, 4)
     assert rgba.dtype == np.uint8
     assert rgba[128, 128].tolist() == expected

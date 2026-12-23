@@ -72,9 +72,9 @@ def test_mosaic_render_validates_raster_and_preserves_rgb_alpha(tmp_path, monkey
     profile = profiles(COLLECTIONS[0], item)[0]
     if dtype != 'uint8' or count != 4:
         with pytest.raises(ValueError, match='RGB'):
-            service.BdcService(tmp_path).render_pixels(None, item, profile, 0, 0, 0)
+            service.render_pixels(None, item, profile, 0, 0, 0)
         return
-    rgba = service.BdcService(tmp_path).render_pixels(None, item, profile, 0, 0, 0)
+    rgba = service.render_pixels(None, item, profile, 0, 0, 0)
     assert rgba.shape == (256, 256, 4)
     assert rgba[128, 128].tolist() == [32, 64, 128, 255]
     assert rgba[10, 10].tolist() == [0, 0, 0, 0]

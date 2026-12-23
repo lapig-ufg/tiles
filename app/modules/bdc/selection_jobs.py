@@ -55,6 +55,10 @@ class OriginBusy(RuntimeError):
     pass
 
 
+class OriginSaturated(OriginBusy):
+    pass
+
+
 class LeaseLost(RuntimeError):
     pass
 
@@ -67,12 +71,115 @@ def selection_store():
         yield SelectionJobStore(client[settings.get('MONGODB_DB', 'tvi')])
 
 
-class SelectionJobStore:
+class OriginAdmission:
+    def __init__(self, collection, *, require_policy=False, slots=None):
+        self.origin = collection
+        self.require_policy = require_policy
+        if slots is not None and (type(slots) is not int or not 1 <= slots <= 8):
+            raise ValueError("Quantidade de vagas BDC inválida")
+        self.slots = slots
+
+    def capacity(self):
+        slots = ORIGIN_SLOTS if self.slots is None else self.slots
+        return slots, max(1, slots - max(1, slots // 4))
+
+    def policy_signature(self):
+        slots, background = self.capacity()
+        return digest(['bdc-origin-admission-v1', slots, background, LEASE_SECONDS, min(30, LEASE_SECONDS / 3)])
+
+    def provision_policy(self):
+        signature = self.policy_signature()
+        try:
+            self.origin.insert_one({'_id': 'policy', 'signature': signature})
+        except DuplicateKeyError:
+            if self.origin.find_one({'_id': 'policy', 'signature': signature}) is None:
+                raise OriginBusy('Política de admissão BDC divergente')
+        return signature
+
+    def verify_policy(self):
+        policy = self.origin.find_one({'_id': 'policy'}, {'signature': 1})
+        if policy is None and not self.require_policy:
+            return
+        if policy is None or policy.get('signature') != self.policy_signature():
+            raise OriginBusy('Política de admissão BDC indisponível ou divergente')
+
+    def pause_origin(self):
+        self.origin.update_one({'_id': 'paused'}, {'$set': {'paused': True}}, upsert=True)
+
+    def resume_origin(self):
+        self.origin.update_one({'_id': 'paused'}, {'$set': {'paused': False, 'resumed_at': time.time()}}, upsert=True)
+
+    def origin_resumed_since(self, timestamp):
+        return bool(self.origin.find_one({'_id': 'paused', 'paused': False, 'resumed_at': {'$gt': timestamp}}))
+
+    def check_origin(self):
+        self.verify_policy()
+        if self.origin.find_one({'_id': 'paused', 'paused': True}):
+            raise ServicePaused('Origem BDC pausada')
+
+    @contextmanager
+    def origin_admission(self, *, background=False):
+        self.check_origin()
+        now = datetime.now(timezone.utc)
+        token = uuid.uuid4().hex
+        claimed = None
+        # Um quarto da capacidade, com mínimo de uma vaga, fica reservado à inspeção.
+        total, background_slots = self.capacity()
+        slots = background_slots if background else total
+        for slot in range(slots):
+            slot_id = f'origin:{slot}'
+            try:
+                self.origin.insert_one({'_id': slot_id, 'lease_until': now})
+            except DuplicateKeyError:
+                pass
+            claimed = self.origin.find_one_and_update(
+                {'_id': slot_id, 'lease_until': {'$lte': now}},
+                {'$set': {'token': token, 'lease_until': now + timedelta(seconds=LEASE_SECONDS)}},
+                return_document=ReturnDocument.AFTER)
+            if claimed:
+                break
+        if not claimed:
+            raise OriginSaturated('Orçamento agregado de leituras BDC ocupado')
+        stop = Event()
+        lost = Event()
+        def check():
+            if lost.is_set():
+                raise LeaseLost('Posse do orçamento BDC expirada')
+            self.check_origin()
+        def renew():
+            while not stop.wait(min(30, LEASE_SECONDS / 3)):
+                try:
+                    now = datetime.now(timezone.utc)
+                    updated = self.origin.update_one(
+                        {'_id': claimed['_id'], 'token': token, 'lease_until': {'$gt': now}},
+                        {'$set': {'lease_until': now + timedelta(seconds=LEASE_SECONDS)}})
+                    if updated.matched_count:
+                        continue
+                except Exception:
+                    pass
+                lost.set()
+                return
+        heartbeat = Thread(target=renew, daemon=True)
+        heartbeat.start()
+        try:
+            check()
+            yield check
+        except ServicePaused:
+            self.pause_origin()
+            raise
+        finally:
+            stop.set()
+            heartbeat.join()
+            self.origin.update_one({'_id': claimed['_id'], 'token': token},
+                                   {'$set': {'lease_until': datetime.now(timezone.utc)}, '$unset': {'token': ''}})
+
+
+class SelectionJobStore(OriginAdmission):
     def __init__(self, database):
         self.db = database
         self.jobs = database.bdc_selection_jobs
         self.keys = database.bdc_selection_keys
-        self.origin = database.bdc_origin_leases
+        super().__init__(database.bdc_origin_leases)
         self.jobs.create_index([('state', 1), ('lease_until', 1), ('updated_at', 1)])
 
     def submit(self, params, key, retry=False, retry_request=None):
@@ -162,74 +269,6 @@ class SelectionJobStore:
     def dispatch_failed(self, job_id):
         self.jobs.update_one({'_id': job_id}, {'$unset': {'dispatch_until': ''}})
 
-    def pause_origin(self):
-        self.origin.update_one({'_id': 'paused'}, {'$set': {'paused': True}}, upsert=True)
-
-    def resume_origin(self):
-        self.origin.update_one({'_id': 'paused'}, {'$set': {'paused': False, 'resumed_at': time.time()}}, upsert=True)
-
-    def origin_resumed_since(self, timestamp):
-        return bool(self.origin.find_one({'_id': 'paused', 'paused': False, 'resumed_at': {'$gt': timestamp}}))
-
-    def check_origin(self):
-        if self.origin.find_one({'_id': 'paused', 'paused': True}):
-            raise ServicePaused('Origem BDC pausada')
-
-    @contextmanager
-    def origin_admission(self, *, background=False):
-        self.check_origin()
-        now = datetime.now(timezone.utc)
-        token = uuid.uuid4().hex
-        claimed = None
-        # Um quarto da capacidade, com mínimo de uma vaga, fica reservado à inspeção.
-        reserved = max(1, ORIGIN_SLOTS // 4)
-        slots = max(1, ORIGIN_SLOTS - reserved) if background else ORIGIN_SLOTS
-        for slot in range(slots):
-            slot_id = f'origin:{slot}'
-            try:
-                self.origin.insert_one({'_id': slot_id, 'lease_until': now})
-            except DuplicateKeyError:
-                pass
-            claimed = self.origin.find_one_and_update(
-                {'_id': slot_id, 'lease_until': {'$lte': now}},
-                {'$set': {'token': token, 'lease_until': now + timedelta(seconds=LEASE_SECONDS)}},
-                return_document=ReturnDocument.AFTER)
-            if claimed:
-                break
-        if not claimed:
-            raise OriginBusy('Orçamento agregado de leituras BDC ocupado')
-        stop = Event()
-        lost = Event()
-        def check():
-            if lost.is_set():
-                raise LeaseLost('Posse do orçamento BDC expirada')
-            self.check_origin()
-        def renew():
-            while not stop.wait(min(30, LEASE_SECONDS / 3)):
-                try:
-                    now = datetime.now(timezone.utc)
-                    updated = self.origin.update_one(
-                        {'_id': claimed['_id'], 'token': token, 'lease_until': {'$gt': now}},
-                        {'$set': {'lease_until': now + timedelta(seconds=LEASE_SECONDS)}})
-                    if updated.matched_count:
-                        continue
-                except Exception:
-                    pass
-                lost.set()
-                return
-        heartbeat = Thread(target=renew, daemon=True)
-        heartbeat.start()
-        try:
-            check()
-            yield check
-        except ServicePaused:
-            self.pause_origin()
-            raise
-        finally:
-            stop.set()
-            heartbeat.join()
-            self.origin.update_one({'_id': claimed['_id'], 'token': token},
-                                   {'$set': {'lease_until': datetime.now(timezone.utc)}, '$unset': {'token': ''}})
 
 
 def public_job(job):
