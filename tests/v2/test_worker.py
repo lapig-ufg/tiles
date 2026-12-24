@@ -143,6 +143,8 @@ def test_worker_process_and_node(api, keys, storage, origin, tmp_path, monkeypat
     OriginAdmission(runtime.bdc_client[authority.name].bdc_origin_leases).provision_policy()
     directory = Path(__file__).resolve().parent
     modules = Path(os.getenv("TVI_IMAGERY_MODULE", directory.parents[2] / "tvi/src/api-v2/imagery"))
+    if not (modules / "client.js").exists():
+        pytest.skip("Cliente TVI ausente no workspace")
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):

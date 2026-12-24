@@ -396,6 +396,8 @@ def test_node_science_contract(api, keys, storage, origin, monkeypatch):
 
     publish(db, gee_projection())
     module = Path(os.getenv("TVI_IMAGERY_MODULE", Path(__file__).resolve().parents[3] / "tvi/src/api-v2/imagery")) / "client.js"
+    if not module.exists():
+        pytest.skip("Cliente TVI ausente no workspace")
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
