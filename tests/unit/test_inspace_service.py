@@ -1,11 +1,12 @@
 import asyncio
 import io
+import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -364,3 +365,61 @@ def test_capacidades_do_provider(client, world):
     assert by_name['landsat']['halfWindow'] == {'min': 250, 'max': 40_000}
     assert {item['provider'] for item in by_name.values()} == {'inspace'}
     assert 'collections' in client.get('/api/capabilities/').json()
+
+
+@pytest.mark.parametrize('cause, status, reason', [
+    (TimeoutError(), 504, 'ee_timeout'),
+    (ConnectionError(), 502, 'ee_unavailable'),
+])
+def test_falha_no_download_nao_e_repetida_pelas_pecas_da_mesma_celula(client, world, monkeypatch, cause, status, reason):
+    async def download(url, **options):
+        world.downloads += 1
+        raise HTTPException(503, 'Serviço do Earth Engine indisponível') from cause
+
+    monkeypatch.setattr(service, 'http_get_bytes', download)
+    first = get(client)
+    monkeypatch.setattr(service, 'http_get_bytes', world.download)
+    neighbor = get(client, f'/api/layers/landsat/{X + 1}/{Y}/{ZOOM}')
+    assert first.status_code == neighbor.status_code == status
+    assert neighbor.headers['x-error-reason'] == first.headers['x-error-reason'] == reason
+    assert len(world.builds) == 1 and world.downloads == 1 and world.outcomes == ['falha']
+
+
+@pytest.mark.asyncio
+async def test_prazo_vale_mesmo_com_o_construtor_ainda_em_execucao(world, monkeypatch):
+    release, finished = threading.Event(), threading.Event()
+
+    def stuck(*args):
+        release.wait(5)
+        finished.set()
+        return 'https://earthengine.test/1'
+
+    monkeypatch.setattr(service, 'principal', lambda request: object())
+    monkeypatch.setattr(service, '_thumbnail_url', stuck)
+    monkeypatch.setattr(service, 'DEADLINE_SECONDS', 0.05)
+    try:
+        response = await service.tile_response(
+            None, layer='landsat', x=X, y=Y, z=ZOOM, lon=LON, lat=LAT, half_window=4000,
+            visparam='landsat-tvi-false', period='DRY', year=2020)
+        assert response.status_code == 504 and not finished.is_set()
+        assert not world.downloads
+    finally:
+        release.set()
+    assert await asyncio.to_thread(finished.wait, 5)
+
+
+def test_miniatura_e_decodificada_fora_do_laco_de_eventos(client, world, monkeypatch):
+    threads = []
+    original = service._is_empty
+
+    def is_empty(data, window):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            threads.append('auxiliar')
+        else:
+            threads.append('laco')
+        return original(data, window)
+
+    monkeypatch.setattr(service, '_is_empty', is_empty)
+    assert get(client).status_code == 200 and threads == ['auxiliar']

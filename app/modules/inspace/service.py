@@ -45,6 +45,9 @@ ABSENCE_TTL = 24 * 3600
 # recebem a mesma recusa em vez de repetir a geração, cada uma por até DEADLINE_SECONDS.
 FAILURE_TTL = 15
 
+# Gerações que passaram do prazo e ainda ocupam uma thread do Earth Engine.
+_overdue: set[asyncio.Task] = set()
+
 
 class _Refused(Exception):
     def __init__(self, response: Response):
@@ -125,6 +128,34 @@ async def _scene(layer, image_id, visparam):
     return {'image_id': image_id}, vis, PNG_TTL
 
 
+def _discard_overdue(task: asyncio.Task) -> None:
+    _overdue.discard(task)
+    if not task.cancelled():
+        task.exception()
+
+
+async def _within_deadline(work):
+    """Resultado de ``work`` dentro do prazo, sem esperar que ela termine quando ele vence.
+
+    O construtor roda em uma thread que não se interrompe e, ao ser cancelado, só retorna quando ela
+    acaba: ``asyncio.timeout`` deixaria a resposta passar do tempo que a tvi-api espera.
+    """
+    task = asyncio.ensure_future(work)
+    try:
+        done, _ = await asyncio.wait({task}, timeout=DEADLINE_SECONDS)
+    except asyncio.CancelledError:
+        task.cancel()
+        await asyncio.wait({task})
+        _discard_overdue(task)
+        raise
+    if done:
+        return task.result()
+    task.cancel()
+    _overdue.add(task)
+    task.add_done_callback(_discard_overdue)
+    raise TimeoutError
+
+
 async def _thumbnail(key, ttl, window, build) -> bytes | None:
     """Miniatura do cache ou recém-gerada; ``None`` quando o período não tem imagem."""
     absence, failure = f'{key}:absent', f'{key}:failed'
@@ -156,9 +187,11 @@ async def _thumbnail(key, ttl, window, build) -> bytes | None:
         if await breaker.is_open():
             raise _Refused(tile_error_response(
                 status_code=503, reason='ee_unavailable', retry_after=await breaker.seconds_until_retry()))
+        async def generate():
+            return await http_get_bytes(await build(), max_retries=1, timeout=DOWNLOAD_TIMEOUT_SECONDS)
+
         try:
-            async with asyncio.timeout(DEADLINE_SECONDS):
-                data = await http_get_bytes(await build(), max_retries=1, timeout=DOWNLOAD_TIMEOUT_SECONDS)
+            data = await _within_deadline(generate())
         except (GoogleAdmissionError, TileLockUnavailable):
             raise
         except EarthEngineRateLimitedError as exc:
@@ -168,16 +201,15 @@ async def _thumbnail(key, ttl, window, build) -> bytes | None:
         except TimeoutError:
             raise await refuse(504, 'ee_timeout')
         except HTTPException as exc:
-            if exc.status_code == 503:
-                await _record_failure(breaker)
-                raise
+            if isinstance(exc.__cause__, TimeoutError):
+                raise await refuse(504, 'ee_timeout') from exc
             logger.error('Miniatura não baixada do Earth Engine: {}', exc.detail)
             raise await refuse(502, REASON_UNAVAILABLE) from exc
         except ee.EEException as exc:
             logger.error('Miniatura recusada pelo Earth Engine: {}', exc)
             raise await refuse(502, REASON_UNAVAILABLE) from exc
         await breaker.record_success()
-        if _is_empty(data, window):
+        if await run_in_threadpool(_is_empty, data, window):
             await set_meta(absence, {'date': datetime.now(timezone.utc).isoformat()}, ttl=ABSENCE_TTL)
             return None
         await set_png(key, data, ttl=ttl, background=False)
