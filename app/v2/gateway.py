@@ -120,7 +120,13 @@ class KeycloakGateway:
         admin = isinstance(roles, list) and ADMIN_ROLE in roles
         readable = READ.get(scope["method"])
         # Um usuário também pode receber token emitido para o client: só a conta de serviço conta.
-        own_account = claims.get("preferred_username") == f"service-account-{claims['azp'].lower()}"
+        # Sem o escopo profile não há nome de usuário. O Keycloak só grava client_id (clientId, nas
+        # versões anteriores) no token da concessão client_credentials.
+        username = claims.get("preferred_username")
+        own_account = (
+            username == f"service-account-{claims['azp'].lower()}" if username is not None
+            else claims["azp"] in (claims.get("client_id"), claims.get("clientId"))
+        )
         service = SERVICE.get(scope["method"]) if own_account and claims["azp"] in self.config.services else None
         if not admin and not any(rule and rule.fullmatch(path) for rule in (readable, service)):
             raise HTTPException(403, "Operação restrita à administração", headers=PRIVATE_HEADERS)

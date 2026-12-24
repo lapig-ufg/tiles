@@ -179,3 +179,21 @@ def test_cota_reconhece_a_pessoa_e_dispensa_a_conta_de_servico(build, keys):
     assert caller(sub="ana", azp="tvi-api") == ana
     assert caller(sub="svc", azp="tvi-api", preferred_username="service-account-tvi-api") is None
     assert caller(path=f"/api/{TILE}") is None
+
+
+@pytest.mark.parametrize("claim", ["client_id", "clientId"])
+def test_conta_de_servico_sem_o_escopo_profile_e_reconhecida(build, keys, claim):
+    client = build()
+    service = bearer(token(keys, azp="tvi-api", **{claim: "tvi-api"}))
+    assert client.post("/api/v2/bdc/selection-jobs", headers=service).status_code == 200
+    assert client.get(f"/api/v2/{TILE}", headers=service).json()["caller"] is None
+
+
+@pytest.mark.parametrize("claims", [
+    {"azp": "tvi-api", "client_id": "outro-client"},
+    {"azp": "tvi-api", "client_id": "tvi-api", "preferred_username": "ana"},
+    {"azp": "tvi-app", "client_id": "tvi-app"},
+])
+def test_identificacao_do_client_nao_amplia_quem_enfileira(build, keys, claims):
+    headers = bearer(token(keys, **claims))
+    assert build().post("/api/v2/bdc/selection-jobs", headers=headers).status_code == 403
