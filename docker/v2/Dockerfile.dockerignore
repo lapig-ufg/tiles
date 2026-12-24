@@ -2,6 +2,7 @@
 !requirements-v2.txt
 !docker/v2/constraints.txt
 !app/__init__.py
+!app/caller.py
 !app/db_models.py
 !app/v2/*.py
 !app/cache/__init__.py

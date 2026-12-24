@@ -9,7 +9,7 @@ WORKDIR /opt/tiles
 RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*
 COPY --from=build /wheels /wheels
 RUN pip install --no-index /wheels/*.whl && rm -rf /wheels && useradd --create-home --uid 10001 tiles && mkdir -p logs/tiles && chown -R tiles:tiles logs
-COPY app/__init__.py app/db_models.py app/
+COPY app/__init__.py app/caller.py app/db_models.py app/
 COPY app/v2/*.py app/v2/
 COPY app/cache/__init__.py app/cache/campaign_manifest.py app/cache/errors.py app/cache/keys.py app/cache/
 COPY app/core/*.py app/core/
