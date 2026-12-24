@@ -2,6 +2,8 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
+import pytest
+
 from app.v2 import preparation, references, worker
 from app.v2.artifact_store import ArtifactStore
 from app.v2.coverage import center, window
@@ -457,3 +459,71 @@ def test_saturation_exhaustion_retains_correct_reason(api, keys, monkeypatch):
         db.references.update_one({"_id": ref["referenceId"]}, {"$set": {"leaseUntil": preparation.EPOCH}})
     final = db.references.find_one({"_id": ref["referenceId"]})
     assert final["state"] == "failed" and final["attempts"] == 3 and final["reason"] == "admission_saturated"
+
+
+def test_item_que_derruba_o_consumidor_deixa_de_ser_retomado(api, keys):
+    client, db, point, snap, config = bootstrap(api, keys)
+    preparation.advance(db, db.runs.find_one())
+    first = worker.claim(db, ["bdc"])
+    for attempt in range(1, worker.MAX_ATTEMPTS):
+        db.cache_items.update_one({"_id": first["_id"]}, {"$set": {"availableAt": preparation.EPOCH}})
+        resumed = worker.claim(db, ["bdc"])
+        assert resumed["_id"] == first["_id"] and resumed["attempts"] == attempt
+    db.cache_items.update_one({"_id": first["_id"]}, {"$set": {"availableAt": preparation.EPOCH}})
+    following = worker.claim(db, ["bdc"])
+    assert following is None or following["_id"] != first["_id"]
+    record = db.cache_items.find_one({"_id": first["_id"]})
+    assert record["state"] == "failed" and record["reason"] == "consumer_interrupted"
+    assert record["settledId"] and "owner" not in record
+
+
+def test_referencia_que_derruba_o_consumidor_deixa_de_ser_retomada(api, keys, monkeypatch):
+    client, db, point, snap, config = bootstrap(api, keys)
+    identity = link(client, "campaign", "a", snap, config)["referenceId"]
+    runtime = client.app.state.science
+    monkeypatch.setattr(runtime, "source", lambda _: pytest.fail("a referência não deve ser processada"))
+    db.references.update_one({"_id": identity}, {"$set": {
+        "state": "running", "owner": "interrompido", "leaseUntil": preparation.EPOCH,
+        "attempts": worker.MAX_ATTEMPTS - 1}})
+    references.work(db, runtime, identity)
+    record = db.references.find_one({"_id": identity})
+    assert record["state"] == "failed" and record["reason"] == "consumer_interrupted"
+    assert record["attempts"] == worker.MAX_ATTEMPTS and record["failureId"] and "owner" not in record
+
+
+def test_preparacao_que_sempre_falha_nao_impede_as_demais(api, keys, monkeypatch, tmp_path):
+    from time import monotonic, sleep
+
+    from fastapi import HTTPException
+
+    client, db, point, snap, config = bootstrap(api, keys)
+    stuck = db.runs.find_one()
+    body = dict(campaignId="campaign", snapshotId=snap, configuration=config, kind="generate",
+                expectedConfigVersion=1, runId="second")
+    assert client.put("/api/v2/campaigns/campaign/cache/runs/second", json=body).status_code == 200
+    healthy = db.runs.find_one({"_id": {"$ne": stuck["_id"]}})
+    db.runs.delete_many({})
+    db.runs.insert_one(dict(stuck, _id=dict(stuck["_id"], runId="a")))
+    db.runs.insert_one(dict(healthy, _id=dict(healthy["_id"], runId="b")))
+    original = preparation.advance
+
+    def advance(database, run):
+        if run["_id"]["runId"] == "a":
+            raise HTTPException(503, "Página de pontos ausente")
+        return original(database, run)
+
+    monkeypatch.setattr(preparation, "advance", advance)
+    monkeypatch.setattr(worker, "local_capabilities", lambda *_: {"sources": {"gee": False, "bdc": False}})
+    monkeypatch.setattr(worker, "HEARTBEAT", tmp_path / "worker-health")
+    stop = Event()
+    with ThreadPoolExecutor(1) as pool:
+        running = pool.submit(worker.run, client.app.state.manifest_store, None, stop, 1)
+        try:
+            deadline = monotonic() + 15
+            while db.runs.find_one({"_id.runId": "b"})["preparation"] != "complete":
+                assert monotonic() < deadline
+                sleep(0.05)
+        finally:
+            stop.set()
+        running.result()
+    assert db.runs.find_one({"_id.runId": "a"})["preparation"] == "pending"

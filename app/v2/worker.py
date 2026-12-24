@@ -21,7 +21,7 @@ from app.v2.science_runtime import Science, background_traffic
 LOG = logging.getLogger(__name__)
 ORDER = [(k, 1) for k in ("pointIndex", "pointId", "year", "period", "itemId")]
 LEASE_MS = 90000
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = references.MAX_ATTEMPTS
 
 
 class Interrupted(Exception):
@@ -43,6 +43,7 @@ def claim(db, sources):
                     "state": "running",
                     "owner": uuid4().hex,
                     "availableAt": {"$add": ["$$NOW", LEASE_MS]},
+                    "attempts": references.counting_abandonment(),
                 }
             },
             {"$unset": "waitingFor"},
@@ -54,6 +55,13 @@ def claim(db, sources):
     if row and revoked(db, row["campaignId"], row["pointId"], row["configVersion"]):
         db.cache_items.update_one({"_id": row["_id"], "owner": row["owner"]},
                                   {"$set": {"state": "revoked"}, "$unset": {"owner": ""}})
+        return None
+    if row and row["attempts"] >= MAX_ATTEMPTS:
+        db.cache_items.update_one(
+            {"_id": row["_id"], "owner": row["owner"]},
+            {"$set": {"state": "failed", "reason": references.INTERRUPTED, "settledId": uuid4().hex},
+             "$unset": {"owner": ""}},
+        )
         return None
     return row
 
@@ -183,12 +191,15 @@ def run(store, science, stop, concurrency):
                     {"_id": item["_id"], "source": {"$exists": False}},
                     {"$set": {"source": ref["configuration"]["source"]}},
                 )
-        row = db.runs.find_one({"preparation": "pending"}, sort=[("_id", 1)])
+        row = db.runs.find_one({"preparation": "pending"}, sort=[("deferredAt", 1), ("_id", 1)])
         if row:
             try:
                 preparation.advance(db, row)
             except HTTPException as exc:
                 if exc.status_code not in (409, 422):
+                    # Vai para o fim da fila: uma execução que sempre falha não pode reter as demais.
+                    db.runs.update_one({"_id": row["_id"], "preparation": "pending"},
+                                       [{"$set": {"deferredAt": "$$NOW"}}])
                     raise
                 db.runs.update_one(
                     {"_id": row["_id"], "preparation": "pending"},

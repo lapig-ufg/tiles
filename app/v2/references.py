@@ -18,6 +18,8 @@ MAX_DERIVED_VIEWS = 16
 MAX_DERIVED_REGION_LOOKUPS = 32
 
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+MAX_ATTEMPTS = 3
+INTERRUPTED = "consumer_interrupted"
 
 
 def resolve(db, campaign, point_id, key, data, *, publish):
@@ -301,6 +303,15 @@ def presentation(frozen):
     return result
 
 
+def counting_abandonment():
+    """Tentativas ao assumir um trabalho.
+
+    Concessão vencida com o estado ainda em execução indica consumidor que morreu sem registrar a
+    tentativa, por exemplo por falta de memória.
+    """
+    return {"$add": [{"$ifNull": ["$attempts", 0]}, {"$cond": [{"$eq": ["$state", "running"]}, 1, 0]}]}
+
+
 def process(db, science, identity, checkpoint=lambda: None):
     owner = uuid4().hex
     eligible = {
@@ -310,13 +321,25 @@ def process(db, science, identity, checkpoint=lambda: None):
     }
     row = db.references.find_one_and_update(
         eligible,
-        [{"$set": {"owner": owner, "state": "running", "leaseUntil": {"$add": ["$$NOW", 90000]}}}, {"$unset": "waitingFor"}],
+        [
+            {"$set": {"owner": owner, "state": "running", "leaseUntil": {"$add": ["$$NOW", 90000]},
+                      "attempts": counting_abandonment()}},
+            {"$unset": "waitingFor"},
+        ],
         return_document=ReturnDocument.AFTER,
     )
     if row is None:
         return
     if revoked(db, row["campaignId"], row["pointId"]):
         db.references.update_one({"_id": identity, "owner": owner}, {"$set": {"state": "revoked"}, "$unset": {"owner": ""}})
+        return
+    if row["attempts"] >= MAX_ATTEMPTS:
+        db.references.update_one(
+            {"_id": identity, "owner": owner},
+            {"$set": {"state": "failed", "failureId": uuid4().hex, "reason": INTERRUPTED, "leaseUntil": EPOCH},
+             "$unset": {"owner": ""}},
+        )
+        wake_waiters(db.references, identity)
         return
     guard = {"_id": identity, "owner": owner, "$expr": {"$gt": ["$leaseUntil", "$$NOW"]}}
     heartbeat = Heartbeat(db.references, guard, "leaseUntil", 90000)
@@ -406,7 +429,7 @@ def process(db, science, identity, checkpoint=lambda: None):
         attempts = row.get("attempts", 0) + 1
         delay = retry_delay(exc)
         update = dict(state="failed", failureId=uuid4().hex, reason=failure_reason(exc), attempts=attempts, leaseUntil=EPOCH)
-        if delay is not None and attempts < 3:
+        if delay is not None and attempts < MAX_ATTEMPTS:
             update.update(state="pending", reason="origin_transient", leaseUntil={"$add": ["$$NOW", 1000 * delay]})
         try:
             checkpoint()
