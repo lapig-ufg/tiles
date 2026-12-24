@@ -74,7 +74,13 @@ def _isolamento_de_modulos_app():
     database = snapshot.get("app.core.database")
     metadata = getattr(getattr(database, "Base", None), "metadata", None)
     tables = set(metadata.tables) if metadata is not None else set()
+    celery = getattr(snapshot.get("app.tasks.celery_app"), "celery_app", None)
+    tasks = set(celery._tasks) if celery is not None else set()
     yield
+    # O Celery reaproveita a tarefa já registrada com o mesmo nome, que apontaria para o módulo descartado.
+    if celery is not None:
+        for name in set(celery._tasks) - tasks:
+            del celery._tasks[name]
     # A restauração dos módulos também descarta tabelas registradas no Base preexistente pelo teste.
     if metadata is not None:
         for key in set(metadata.tables) - tables:
