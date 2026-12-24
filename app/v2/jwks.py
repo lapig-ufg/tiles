@@ -17,6 +17,8 @@ MAX_DOCUMENT_BYTES = 128 * 1024
 MAX_KEYS = 32
 REFRESH_TIMEOUT = 4
 CACHE_TTL = 300
+# Com o Keycloak fora do ar, tokens ainda válidos seguem aceitos por mais este tempo.
+STALE_GRACE = 300
 REFRESH_COOLDOWN = 15
 
 logger = logging.getLogger(__name__)
@@ -116,9 +118,11 @@ class InstitutionalKeys:
             if now >= self._next_refresh:
                 self._next_refresh = now + REFRESH_COOLDOWN
                 await self._refresh()
-            if self._now() >= self._fresh_until:
-                raise KeyProviderUnavailable()
             key = self._keys.get(kid)
+            if self._now() >= self._fresh_until:
+                if key is None or not self._last_refresh_failed or self._now() >= self._fresh_until + STALE_GRACE:
+                    raise KeyProviderUnavailable()
+                return key
             if key is None and self._last_refresh_failed:
                 raise KeyProviderUnavailable()
             return key

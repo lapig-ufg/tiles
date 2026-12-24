@@ -344,3 +344,14 @@ def test_readiness_guards_follow_the_asgi_route(settings, provider, keys, host, 
 
     asyncio.run(request_readiness())
     assert provider.calls == [DISCOVERY, JWKS]
+
+
+def test_queda_do_provedor_tolera_chaves_recem_vencidas(client, provider, keys):
+    assert client.get(READINESS, headers=bearer(token(keys))).json()["contract"]
+    provider.failure = lambda request: httpx.Response(500)
+    provider.now = 301
+    assert client.get(READINESS, headers=bearer(token(keys))).json()["contract"]
+    unknown = client.get(READINESS, headers=bearer(token(keys, kid="unknown")))
+    assert unknown.json() == {"detail": "Autenticação indisponível"}
+    provider.now = 601
+    assert client.get(READINESS, headers=bearer(token(keys))).json() == {"detail": "Autenticação indisponível"}
