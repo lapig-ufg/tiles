@@ -1,0 +1,21 @@
+# Aplicado junto de prod.compose.yml quando o pré-aquecimento usa a credencial das campanhas do TVI:
+#   docker stack deploy -c prod.compose.yml -c prod.tvi.compose.yml prod_tiles --with-registry-auth
+# Fica separado porque o Swarm recusa a implantação inteira se o secret declarado não existir.
+version: '3.8'
+
+x-tvi-secret: &tvi-secret
+  environment:
+    TILES_KEYCLOAK_CLIENT_SECRET_FILE: /run/secrets/tiles_keycloak_client_secret
+  secrets:
+    - source: tiles_keycloak_client_secret
+      target: tiles_keycloak_client_secret
+
+services:
+  celery_worker_default_high: *tvi-secret
+  celery_worker_default_low: *tvi-secret
+  celery_worker_high_priority: *tvi-secret
+
+secrets:
+  tiles_keycloak_client_secret:
+    external: true
+    name: ${TILES_KEYCLOAK_SECRET_NAME:?defina TILES_KEYCLOAK_SECRET_NAME}

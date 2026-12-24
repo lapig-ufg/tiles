@@ -116,6 +116,14 @@ Toda rota de `/api/...` tem equivalente em `/api/v2/...`, inclusive as imagens, 
 | **TILES_KEYCLOAK_CLIENT_ID** | Client confidencial usado pelo tiles ao chamar a `tvi-api` | `tiles-api` |
 | **TILES_KEYCLOAK_CLIENT_SECRET** | Segredo desse client; aceita o sufixo `_FILE` | - |
 
+Na implantação em Swarm, `prod.compose.yml` repassa aos contêineres as variáveis definidas no ambiente de quem executa `docker stack deploy`, além de `TVI_API_URL`. O segredo do client vai por Docker secret: crie-o no Swarm, informe o nome em `TILES_KEYCLOAK_SECRET_NAME` e aplique também o arquivo `prod.tvi.compose.yml`:
+
+```bash
+docker stack deploy -c prod.compose.yml -c prod.tvi.compose.yml prod_tiles --with-registry-auth
+```
+
+Uma implantação posterior sem o segundo arquivo retira o segredo dos workers.
+
 Para que a `tvi-api` não apresente ao tiles a mesma conta de serviço com que administra usuários no Keycloak, ela pode usar um client próprio (`tvi-api-tiles`, só com a audiência `imagery-v2-api`): acrescente-o a `TILES_V2_CLIENTS` e a `TILES_V2_SERVICE_CLIENTS` e, depois de configurá-lo na `tvi-api`, retire `tvi-api` das duas listas.
 
 Com `TILES_V1_PUBLIC=true`, as mesmas imagens continuam públicas pela V1: feche-a assim que os consumidores antigos migrarem. Com a V1 fechada, toda verificação de saúde externa deve usar `/health/light`, pois `/health` passa a responder 404.
