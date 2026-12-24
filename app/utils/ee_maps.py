@@ -18,6 +18,10 @@ _EE_BASE = "https://earthengine.googleapis.com/v1"
 _VIS_KEYS = ("bands", "min", "max", "gamma", "palette", "opacity")
 
 
+class EarthEngineTokenRejected(RuntimeError):
+    """O access token foi revogado ou venceu antes do prazo informado."""
+
+
 def create_map_with_credential(image, vis: dict, credential: dict, *, background: bool = False) -> str:
     """Registra um mapa no EE com a credencial dada e devolve o template XYZ.
 
@@ -48,6 +52,7 @@ def create_map_with_credential(image, vis: dict, credential: dict, *, background
                                           retry_after=lease.retry_after)
     if resp.status_code >= 300:
         logger.warning(f"EE maps API {resp.status_code} (projeto {project})")
-        raise RuntimeError(f"EE maps API {resp.status_code}: {resp.text[:500]}")
+        error = EarthEngineTokenRejected if resp.status_code == 401 else RuntimeError
+        raise error(f"EE maps API {resp.status_code}: {resp.text[:500]}")
     name = resp.json()["name"]
     return f"{_EE_BASE}/{name}/tiles/{{z}}/{{x}}/{{y}}"

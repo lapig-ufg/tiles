@@ -38,3 +38,11 @@ def test_erro_do_ee_vira_runtime_error(mock_post, _enc):
     mock_post.return_value = MagicMock(status_code=403, text='{"error": "denied"}')
     with pytest.raises(RuntimeError):
         ee_maps.create_map_with_credential(_image(), {}, CRED)
+
+
+@patch("app.utils.ee_maps.ee.serializer.encode", return_value={})
+@patch("app.utils.ee_maps.requests.post")
+def test_401_do_ee_identifica_o_token_recusado(mock_post, _enc):
+    mock_post.return_value = MagicMock(status_code=401, text='{"error": "expired"}')
+    with pytest.raises(ee_maps.EarthEngineTokenRejected):
+        ee_maps.create_map_with_credential(_image(), {}, CRED)
