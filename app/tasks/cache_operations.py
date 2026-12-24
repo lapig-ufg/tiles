@@ -27,7 +27,7 @@ from app.utils.ee_http_sync import urlopen_without_redirects
 from app.core.config import settings
 from app.core.gee_pool import gee_retry
 from app.core.tvi_token import TviTokenDenied, get_campaign_token
-from app.utils.ee_maps import create_map_with_credential
+from app.utils.ee_maps import EarthEngineTokenRejected, create_map_with_credential
 from app.visualization.indices import resolve_visualization
 from app.visualization.landsat_image import build_landsat_image
 from app.visualization.catalog_config import resolve_landsat_config_sync, resolve_s2_config_sync
@@ -952,14 +952,21 @@ def _build_landsat_image(geom, dates, visparam_name, composite_mode):
     return build_landsat_image(geom, dates, vis, collection, composite_mode), vis
 
 
+def _create_campaign_map(image, vis, tvi_campaign_id):
+    try:
+        return create_map_with_credential(image, vis, get_campaign_token(tvi_campaign_id), background=True)
+    except EarthEngineTokenRejected:
+        return create_map_with_credential(
+            image, vis, get_campaign_token(tvi_campaign_id, renew=True), background=True)
+
+
 @gee_retry()
 def _warm_create_landsat_url(geom, dates, visparam_name, composite_mode, tvi_campaign_id=None):
     image, vis = _build_landsat_image(geom, dates, visparam_name, composite_mode)
 
     if tvi_campaign_id:
-        credential = get_campaign_token(tvi_campaign_id)
         cred_image, vis_ee = resolve_visualization(ee.Image(image), vis)
-        return create_map_with_credential(cred_image, vis_ee, credential, background=True)
+        return _create_campaign_map(cred_image, vis_ee, tvi_campaign_id)
 
     image, vis_ee = resolve_visualization(image, vis)
     map_id = call_gee(ee.data.getMapId, {"image": image, **vis_ee}, operation="map", background=True)
@@ -979,8 +986,7 @@ def _warm_create_s2_url(geom, dates, visparam_name, tvi_campaign_id=None):
     image, vis_ee = resolve_visualization(best, vis["visparam"])
 
     if tvi_campaign_id:
-        credential = get_campaign_token(tvi_campaign_id)
-        return create_map_with_credential(image, vis_ee, credential, background=True)
+        return _create_campaign_map(image, vis_ee, tvi_campaign_id)
 
     map_id = call_gee(ee.data.getMapId, {"image": image, **vis_ee}, operation="map", background=True)
     return map_id["tile_fetcher"].url_format

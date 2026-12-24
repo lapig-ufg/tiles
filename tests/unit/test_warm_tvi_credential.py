@@ -53,3 +53,13 @@ def test_warm_landsat_sem_campanha_segue_pelo_pool():
     assert url == "pool-url"
     mock_token.assert_not_called()
     mock_create.assert_not_called()
+
+
+def test_token_recusado_pelo_earth_engine_e_renovado_uma_vez():
+    with patch.object(ops, "resolve_s2_config_sync", return_value=_s2_config()), \
+         patch.object(ops, "get_campaign_token", return_value=CRED) as mock_token, \
+         patch.object(ops, "create_map_with_credential",
+                      side_effect=[ops.EarthEngineTokenRejected("401"), "https://ee/novo"]):
+        url = ops._warm_create_s2_url(MagicMock(), DATES, "tvi-green", tvi_campaign_id="c1")
+    assert url == "https://ee/novo"
+    assert mock_token.call_args_list[1].kwargs == {"renew": True}

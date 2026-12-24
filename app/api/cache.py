@@ -5,6 +5,7 @@ Combines all cache-related endpoints in a single, organized module
 import asyncio
 from datetime import datetime
 from typing import Literal, Optional, Dict, Any, List
+from uuid import UUID
 
 import orjson
 from celery.result import AsyncResult
@@ -1277,6 +1278,10 @@ class WarmTilesRequest(BaseModel):
     """Request para pré-aquecimento de tiles via Celery workers"""
     provider: Literal['stac'] | None = None
     campaign_id: str | None = Field(default=None, min_length=1, max_length=200)
+    tvi_campaign_id: UUID | None = Field(
+        default=None,
+        description="Campanha do TVI moderno - usa a credencial do responsavel GEE via tvi-api",
+    )
     tiles: List[Dict[str, Any]] = Field(..., description="Lista de tiles [{x, y, z, endpoint, params}]")
     batch_size: int = Field(50, ge=1, le=500, description="Tiles por batch")
 
@@ -1288,6 +1293,10 @@ async def warm_tiles(request: WarmTilesRequest):
     if any('provider' in t or isinstance(t.get('params'), dict) and 'provider' in t['params']
            for t in request.tiles):
         raise HTTPException(422, 'Informe o provedor apenas no pedido')
+    if request.tvi_campaign_id:
+        if request.provider == 'stac':
+            raise HTTPException(422, 'O provedor STAC não usa credencial do Earth Engine')
+        arguments['tvi_campaign_id'] = str(request.tvi_campaign_id)
     if request.provider == 'stac':
         from app.modules.stac.access import configuration, enabled, fetch_campaign, normalize_list
         if not enabled(request.campaign_id):

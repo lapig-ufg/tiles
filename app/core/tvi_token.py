@@ -14,6 +14,11 @@ from app.core.stac_runtime import read_secret
 from app.v2.config import OIDC_ISSUER
 
 _RENEW_MARGIN_S = 300
+# A troca de responsável, do modo da campanha ou a saída de um administrador não revoga o token no
+# Google: sem um teto, o tiles seguiria gastando a cota antiga até o vencimento.
+_MAX_AGE_S = 300
+# A tvi-api responde 503 também nestes casos, que só mudam com ação de uma pessoa.
+_PERMANENT_CODES = {"gee.campaign_unlinked", "gee.not_configured"}
 _cache: dict = {}
 _lock = threading.Lock()
 _SERVICE_MARGIN_S = 30
@@ -50,30 +55,42 @@ def _service_token() -> str:
     return data["access_token"]
 
 
-def _post(campaign_id: str):
+def _post(campaign_id: str, renew: bool = False):
     return requests.post(
         f"{settings.TVI_API_URL}/api/v1/internal/gee/token",
-        json={"campaignId": campaign_id},
+        json={"campaignId": campaign_id, "renew": True} if renew else {"campaignId": campaign_id},
         headers={"Authorization": f"Bearer {_service_token()}"},
         timeout=15,
         allow_redirects=False,
     )
 
 
-def get_campaign_token(campaign_id: str) -> dict:
-    """Access token GEE da campanha, cacheado até 5 min antes do vencimento.
+def _permanent(resp) -> bool:
+    if resp.status_code in (400, 403, 404, 409, 422):
+        return True
+    try:
+        return resp.status_code == 503 and resp.json().get("code") in _PERMANENT_CODES
+    except (ValueError, AttributeError):
+        return False
 
-    Retorna ``{"access_token", "project_id", "expires_at"}`` (epoch em ms).
-    403/404/409/422 viram :class:`TviTokenDenied` (erro de negócio, não
-    retentável); rede/5xx sobem como exceção normal (retentável).
+
+def get_campaign_token(campaign_id: str, *, renew: bool = False) -> dict:
+    """Access token GEE da campanha, reaproveitado por até 5 min.
+
+    ``renew`` descarta o token que o Earth Engine recusou. Retorna
+    ``{"access_token", "project_id", "expires_at"}`` (epoch em ms). Recusas de
+    negócio viram :class:`TviTokenDenied` (não retentável); rede e demais 5xx
+    sobem como exceção normal (retentável).
     """
     with _lock:
-        entry = _cache.get(campaign_id)
-        if entry and entry["expires_at"] / 1000 - time.time() > _RENEW_MARGIN_S:
+        entry = None if renew else _cache.get(campaign_id)
+        if (entry and entry["expires_at"] / 1000 - time.time() > _RENEW_MARGIN_S
+                and time.monotonic() - entry["fetched_at"] < _MAX_AGE_S):
             return entry
+        _cache.pop(campaign_id, None)
 
-    resp = _post(campaign_id)
-    if resp.status_code in (403, 404, 409, 422):
+    resp = _post(campaign_id, renew)
+    if _permanent(resp):
         raise TviTokenDenied(resp.status_code, resp.text)
     resp.raise_for_status()
     data = resp.json()
@@ -81,6 +98,7 @@ def get_campaign_token(campaign_id: str) -> dict:
         "access_token": data["accessToken"],
         "project_id": data["projectId"],
         "expires_at": data["expiresAt"],
+        "fetched_at": time.monotonic(),
     }
     with _lock:
         _cache[campaign_id] = entry
