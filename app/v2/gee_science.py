@@ -127,7 +127,7 @@ class GeeScience:
                 return
             import redis
             from google.oauth2.service_account import Credentials
-            from app.core.gee_admission import configured_limits, RedisAdmission
+            from app.core.gee_admission import configured_limits, RedisAdmission, skip_deprecated_assets_lookup
 
             def read_file(path, maximum):
                 with Path(path).open("rb") as stream:
@@ -156,6 +156,7 @@ class GeeScience:
             )
             transport = PrivateGeeTransport(project, RedisAdmission(redis_client, limits, require_policy=True))
             try:
+                skip_deprecated_assets_lookup()
                 ee.Initialize(credentials, project=project, http_transport=transport)
                 ee.data.setMaxRetries(0)
             except Exception:

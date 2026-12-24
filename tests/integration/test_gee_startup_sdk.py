@@ -6,7 +6,6 @@ import textwrap
 def test_real_sdk_initialization_waits_for_admission_then_builds_image():
     result = subprocess.run([sys.executable, '-c', textwrap.dedent('''
         import threading
-        import io
         from pathlib import Path
         from unittest.mock import patch
 
@@ -36,8 +35,7 @@ def test_real_sdk_initialization_waits_for_admission_then_builds_image():
             return httplib2.Response({'status': 200}), content
 
         def catalog(url, **kwargs):
-            assert url == 'https://storage.googleapis.com/earthengine-stac/catalog/catalog_deprecated.json'
-            return io.BytesIO(b'{"links": []}')
+            raise SystemExit(f'A partida depende de um endereço sem prazo: {url}')
 
         timer = threading.Timer(.1, occupied.release)
         timer.start()

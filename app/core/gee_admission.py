@@ -605,11 +605,25 @@ class GoogleAdmissionTransport(httplib2.Http):
                 raise ConnectionError('Falha de conexão ao Earth Engine') from exc
 
 
+def skip_deprecated_assets_lookup():
+    """Dispensa a busca da lista de coleções descontinuadas em ee.Initialize.
+
+    A earthengine-api 0.1.406 a baixa de storage.googleapis.com com urlopen sem prazo: quando o
+    endereço aceita a conexão e não responde, a partida do worker nunca termina. A lista só alimenta
+    avisos de depuração. Pode sair quando a biblioteca limitar o tempo dessa leitura. ee.Reset desfaz
+    o efeito, por isso a chamada antecede cada ee.Initialize.
+    """
+    import ee
+
+    ee.deprecation.deprecated_assets = {}
+
+
 def initialize_gee_transport(credentials):
     import ee
 
     global _sdk_transport_installed
     project = (settings.get('GEE_CLOUD_PROJECT') or getattr(credentials, 'quota_project_id', None)
                or getattr(credentials, 'project_id', None))
+    skip_deprecated_assets_lookup()
     ee.Initialize(credentials, project=project, http_transport=GoogleAdmissionTransport())
     _sdk_transport_installed = True
