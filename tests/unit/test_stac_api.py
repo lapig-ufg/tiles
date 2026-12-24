@@ -97,6 +97,21 @@ def test_list_reserves_provider_at_request_level(client, monkeypatch):
     assert submit.call_count == 1
 
 
+def test_warm_list_forwards_the_tvi_campaign_credential(client, monkeypatch):
+    from app.api import cache
+
+    client.app.include_router(cache.router)
+    submit = Mock(return_value=Mock(id='queued'))
+    monkeypatch.setattr(cache.cache_warm_from_tiles_json, 'apply_async', submit)
+    campaign = '7f1d0c3a-5d0b-4f5e-9c1a-2b8e6f4a9d10'
+    payload = {'tvi_campaign_id': campaign, 'tiles': [{'x': 20, 'y': 30, 'z': 8}]}
+    assert client.post('/api/cache/warm-tiles', json=payload).status_code == 200
+    assert submit.call_args.kwargs['kwargs']['tvi_campaign_id'] == campaign
+    for invalid in ({'tvi_campaign_id': '../x'}, {'provider': 'stac', 'campaign_id': 'test'}):
+        assert client.post('/api/cache/warm-tiles', json={**payload, **invalid}).status_code == 422
+    assert submit.call_count == 1
+
+
 def test_offline_worker_uses_stac_and_pins_run(client, store, monkeypatch):
     from app.tasks.offline_campaign import process_window
 
