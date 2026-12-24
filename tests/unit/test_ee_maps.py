@@ -28,6 +28,8 @@ def test_cria_mapa_com_bearer_do_usuario(mock_post, _enc):
     _, kwargs = mock_post.call_args
     assert kwargs["headers"]["Authorization"] == "Bearer at-user"
     assert kwargs["headers"]["X-Goog-User-Project"] == "proj-1"
+    # O Earth Engine real responde 400 (IMAGE_FILE_FORMAT_UNSPECIFIED) sem o formato.
+    assert kwargs["json"] == {"expression": {"result": "0", "values": {}}, "fileFormat": "AUTO_JPEG_PNG"}
 
 
 @patch("app.utils.ee_maps.ee.serializer.encode", return_value={})

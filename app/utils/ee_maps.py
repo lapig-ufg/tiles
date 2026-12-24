@@ -32,7 +32,8 @@ def create_map_with_credential(image, vis: dict, credential: dict, *, background
     with google_request(project=project, operation='map', background=background) as lease:
         resp = requests.post(
             f"{_EE_BASE}/projects/{project}/maps",
-            json={"expression": serialized},
+            # A API REST recusa o mapa sem o formato; este é o padrão do SDK.
+            json={"expression": serialized, "fileFormat": "AUTO_JPEG_PNG"},
             headers={
                 "Authorization": f"Bearer {credential['access_token']}",
                 "X-Goog-User-Project": project,
