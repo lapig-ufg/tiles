@@ -119,7 +119,7 @@ def test_token_unico_substitui_o_segredo_do_bdc(build, keys):
 @pytest.mark.parametrize("claims", [{}, {"azp": "tvi-api", "preferred_username": "ana"}])
 def test_usuario_nao_enfileira_trabalho_diretamente(build, keys, claims):
     client = build()
-    for path in ("bdc/selection-jobs", "layers/stac/series/context"):
+    for path in ("bdc/selection-jobs", "layers/stac/series/context", "layers/stac/tile/context"):
         assert client.post(f"/api/v2/{path}", headers=bearer(token(keys, **claims))).status_code == 403
 
 

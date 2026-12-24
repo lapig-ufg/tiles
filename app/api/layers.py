@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import ee
 from fastapi import APIRouter, HTTPException, Query, Request
+from app.modules.stac.access import TileContext
 from app.modules.stac.regional import GridSelection, InspectionHint
 from fastapi.responses import Response, StreamingResponse
 from PIL import Image
@@ -716,6 +717,12 @@ class SeriesContext(BaseModel):
     last: int = Field(strict=True, ge=1985)
 
 
+@router.post('/stac/tile/context', response_class=Response)
+async def stac_tile_context(request: Request, context: TileContext):
+    from app.modules.stac.access import context_tile_response
+    return await context_tile_response(request, context)
+
+
 @router.post('/stac/series/context')
 async def stac_series_context(request: Request, context: SeriesContext):
     from kombu.exceptions import OperationalError
@@ -723,7 +730,7 @@ async def stac_series_context(request: Request, context: SeriesContext):
     from app.modules.stac import access, series
 
     try:
-        access.require_principal(request, str(context.campaign_id))
+        access.require_context_principal(request, str(context.campaign_id))
         if context.first > context.last or context.last > datetime.now(timezone.utc).year:
             raise HTTPException(422, 'Período inválido')
         data = await run_in_threadpool(

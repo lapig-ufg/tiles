@@ -420,7 +420,7 @@ def _previous_tile(cache, recipe, lookup=None):
     return result
 
 
-def serve(params, background=False, run_id=None, pins=None, campaign_id=None, previous_lookup=None):
+def serve(params, background=False, run_id=None, pins=None, campaign_id=None, previous_lookup=None, prepare=False):
     with stac_duration.labels('background' if background else 'interactive').time():
         try:
             if 'stac_mode' in params:
@@ -436,7 +436,7 @@ def serve(params, background=False, run_id=None, pins=None, campaign_id=None, pr
                 except Deferred as exc:
                     if background:
                         raise
-                    if campaign_id and isinstance(exc, Prepare):
+                    if (campaign_id or prepare) and isinstance(exc, Prepare):
                         _schedule(cache, campaign_id, params)
                     if recipe.get('version') != ADAPTIVE:
                         raise

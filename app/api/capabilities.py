@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.core.auth import SuperAdminRequired
 from app.utils.capabilities import get_capabilities_provider
+from app.v2.gateway import principal
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,9 @@ async def get_capabilities(request: Request, provider: Literal['stac', 'inspace'
     Returns dynamic capabilities based on vis_params stored in MongoDB.
     Includes collection metadata, available visualizations, and system limits.
     """
+    if provider == 'stac' and campaign_id is None and principal(request) is not None:
+        from app.modules.stac.access import catalog
+        return catalog((await get_capabilities_provider().get_capabilities())['collections'])
     if provider == 'stac':
         from app.modules.stac.access import authorize
         config = await authorize(request, campaign_id)
@@ -28,7 +32,6 @@ async def get_capabilities(request: Request, provider: Literal['stac', 'inspace'
     capabilities = await get_capabilities_provider().get_capabilities()
     if provider == 'inspace':
         from app.modules.inspace import render, service
-        from app.v2.gateway import principal
         if principal(request) is None:
             raise HTTPException(404)
         return [dict(collection, provider='inspace', compositeMode=list(render.COMPOSITES[collection['name']]),

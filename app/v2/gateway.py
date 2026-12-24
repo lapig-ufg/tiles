@@ -31,7 +31,7 @@ READ = {
 }
 # Enfileiram trabalho na origem. A tvi-api confere a participação na campanha antes de pedir, o que
 # um usuário com o próprio token contornaria se pudesse chamar daqui.
-SERVICE = {"POST": re.compile(r"layers/stac/series/context|bdc/selection-jobs")}
+SERVICE = {"POST": re.compile(r"layers/stac/(series|tile)/context|bdc/selection-jobs")}
 
 
 @dataclass(frozen=True, slots=True)

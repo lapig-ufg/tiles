@@ -47,6 +47,24 @@ class Tile(BaseModel):
     composite_mode: Literal['BEST_IMAGE', 'MOSAIC'] = 'BEST_IMAGE'
 
 
+class TileContext(BaseModel):
+    """Quadrícula já autorizada pela tvi-api, que conhece a campanha, o ponto e a reserva."""
+    model_config = ConfigDict(strict=True, extra='forbid')
+    x: int
+    y: int
+    z: int
+    layer: Literal['landsat', 's2_harmonized']
+    year: int
+    period: Literal['MONTH', 'WET', 'DRY']
+    visparam: str
+    month: int = 1
+    stac_mode: Literal['original', 'calibrated'] = 'original'
+
+
+# Primeiro ano com reflectância de superfície publicada pela Microsoft.
+FIRST_YEAR = {'landsat': 1985, 's2_harmonized': 2017}
+
+
 def permitted(key, value):
     values = settings.get(key, [])
     return isinstance(values, (list, tuple)) and value in values
@@ -60,6 +78,47 @@ def enabled(campaign_id):
     )
 
 
+def available():
+    return settings.get('STAC_ENABLED', False) is True
+
+
+def require_exclusive_origin(layer):
+    source_key = 'STAC_LANDSAT_SOURCE' if layer == 'landsat' else 'STAC_SENTINEL_SOURCE'
+    if (
+        settings.get(source_key, 'microsoft') != 'microsoft'
+        or settings.get('STAC_AWS_FALLBACK', False) is not False
+    ):
+        raise HTTPException(409, 'A campanha STAC exige origem exclusiva da Microsoft')
+
+
+def context_configuration(layer, visparam, mode):
+    if not available():
+        raise HTTPException(403, 'Provedor STAC não habilitado')
+    require_exclusive_origin(layer)
+    if not permitted('STAC_PROFILES', visparam):
+        raise HTTPException(403, 'Perfil STAC não habilitado')
+    years = range(FIRST_YEAR[layer], datetime.now(timezone.utc).year + 1)
+    return {'layer': layer, 'years': years, 'profiles': [visparam], 'stac_mode': mode}
+
+
+def catalog(collections):
+    if not available():
+        return []
+    result = []
+    for collection in collections:
+        layer = collection['name']
+        names = [name for name in collection.get('visparam', []) if permitted('STAC_PROFILES', name)]
+        if layer not in FIRST_YEAR or not names:
+            continue
+        details = [item for item in collection.get('visparam_details', []) if item.get('name') in names]
+        result.append(dict(
+            collection, provider='stac', visparam=names, visparam_details=details,
+            period=['WET', 'DRY', 'MONTH'], visualization=['original', 'calibrated'],
+            year=list(range(FIRST_YEAR[layer], datetime.now(timezone.utc).year + 1)),
+        ))
+    return result
+
+
 def configuration(campaign):
     if not campaign or not enabled(campaign['_id']):
         raise HTTPException(403, 'Campanha STAC não habilitada')
@@ -68,12 +127,7 @@ def configuration(campaign):
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     if 'stac_mode' in config:
-        source_key = 'STAC_LANDSAT_SOURCE' if config['layer'] == 'landsat' else 'STAC_SENTINEL_SOURCE'
-        if (
-            settings.get(source_key, 'microsoft') != 'microsoft'
-            or settings.get('STAC_AWS_FALLBACK', False) is not False
-        ):
-            raise HTTPException(409, 'A campanha STAC exige origem exclusiva da Microsoft')
+        require_exclusive_origin(config['layer'])
     names = campaign.get('visParams', campaign.get('visParamsEnable', config['visualizations']))
     config['profiles'] = [name for name in names if permitted('STAC_PROFILES', name)]
     if not config['profiles']:
@@ -127,6 +181,14 @@ def require_principal(request, campaign_id):
         raise HTTPException(403, 'Campanha STAC não habilitada')
 
 
+def require_context_principal(request, campaign_id):
+    """Na V2 a tvi-api já autorizou a campanha: não há lista de campanhas a conferir aqui."""
+    if principal(request) is None:
+        require_service(request.headers.get('Authorization', ''), campaign_id)
+    elif not available():
+        raise HTTPException(403, 'Provedor STAC não habilitado')
+
+
 def require_service(authorization, campaign_id):
     if not authorization.startswith('Bearer '):
         raise HTTPException(401, 'Credencial STAC ausente')
@@ -160,11 +222,39 @@ async def _campaign_selection(campaign_id, recipe):
     return selection if selection['recipe'] == expected else None
 
 
-async def tile_response(request, campaign_id, **params):
-    from app.api.layers import _absence_response
-
+async def _serve(values, **options):
     from . import service
 
+    try:
+        return await run_in_threadpool(service.serve, values, **options)
+    except Unavailable as exc:
+        raise HTTPException(
+            503, 'Origem STAC ocupada', headers={'Retry-After': str(max(1, int(exc.retry_after)))}
+        ) from None
+    except SERVICE_ERRORS as exc:
+        logger.warning('Falha na consulta STAC: {}', type(exc).__name__)
+        raise HTTPException(503, 'Serviço STAC indisponível', headers={'Retry-After': '30'}) from None
+
+
+def _tile(result, mode):
+    from app.api.layers import _absence_response
+
+    response = _absence_response() if result.data is None else Response(result.data, media_type='image/png')
+    response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['X-Tile-Provider'] = 'stac'
+    response.headers['X-STAC-Visualization'] = mode
+    return response
+
+
+async def context_tile_response(request, context):
+    if principal(request) is None:
+        raise HTTPException(404)
+    config = context_configuration(context.layer, context.visparam, context.stac_mode)
+    values = validate(config, context.model_dump(exclude={'stac_mode'}))
+    return _tile(await _serve(values, prepare=True), context.stac_mode)
+
+
+async def tile_response(request, campaign_id, **params):
     authorization = request.headers.get('Authorization', '')
     if authorization.startswith('Bearer '):
         require_principal(request, campaign_id)
@@ -189,24 +279,11 @@ async def tile_response(request, campaign_id, **params):
         or settings.get('STAC_AWS_FALLBACK', False) is True
     ):
         raise HTTPException(409, 'Origem incompatível com a comparação')
-    try:
-        def previous_lookup(recipe):
-            return from_thread.run(_campaign_selection, campaign_id, recipe)
+    def previous_lookup(recipe):
+        return from_thread.run(_campaign_selection, campaign_id, recipe)
 
-        result = await run_in_threadpool(
-            service.serve, values, campaign_id=campaign_id, previous_lookup=previous_lookup
-        )
-    except Unavailable as exc:
-        raise HTTPException(
-            503, 'Origem STAC ocupada', headers={'Retry-After': str(max(1, int(exc.retry_after)))}
-        ) from None
-    except SERVICE_ERRORS as exc:
-        logger.warning('Falha na consulta STAC: {}', type(exc).__name__)
-        raise HTTPException(503, 'Serviço STAC indisponível', headers={'Retry-After': '30'}) from None
-    response = _absence_response() if result.data is None else Response(result.data, media_type='image/png')
-    response.headers['Cache-Control'] = 'private, no-store'
-    response.headers['X-Tile-Provider'] = 'stac'
-    response.headers['X-STAC-Visualization'] = config.get('stac_mode', 'original')
+    result = await _serve(values, campaign_id=campaign_id, previous_lookup=previous_lookup)
+    response = _tile(result, config.get('stac_mode', 'original'))
     if required:
         response.headers['X-STAC-Source'] = required
     return response
@@ -232,8 +309,11 @@ def warm(db, campaign_id, run_id, params):
     from .service import SelectionChanged, serve
 
     try:
-        config = configuration(db.campaign.find_one({'_id': campaign_id}))
         params = dict(params)
+        if campaign_id is None:
+            config = context_configuration(params['layer'], params['visparam'], params['stac_mode'])
+        else:
+            config = configuration(db.campaign.find_one({'_id': campaign_id}))
         if params.pop('stac_mode', None) != config.get('stac_mode'):
             raise SelectionChanged()
         values = validate(config, params)
