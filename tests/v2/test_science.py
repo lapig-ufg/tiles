@@ -711,3 +711,20 @@ def test_only_publisher_pins_campaign_configuration(api, keys, first):
         assert request(config()).status_code == 200
         assert request(dict(config(), zoomLevel=11)).status_code == 409
     assert db.configurations.find_one({})["configuration"] == config()
+
+
+def test_serie_que_falhou_volta_a_fila_no_novo_pedido(api, keys):
+    client, db = api
+    client.headers.update(bearer(token(keys, scope="cache:write imagery:read")))
+    snapshot = install_snapshot(client, "retried", [{"index": 0, "pointId": "p", "lon": 0.17, "lat": -0.17}])
+    series = science_requests(client, "retried", snapshot)[1]
+    job = series(config()).json()["jobId"]
+    db.series.update_one({"_id": job}, {"$set": {"state": "failed", "reason": "origin_unavailable", "attempts": 2},
+                                        "$unset": {"slot": ""}})
+    assert client.get(f"/api/v2/campaigns/retried/points/p/series/{job}").json()["state"] == "failed"
+    again = series(config()).json()
+    assert again["jobId"] == job and again["state"] == "pending" and "reason" not in again
+    row = db.series.find_one({"_id": job})
+    assert "slot" in row and "attempts" not in row and db.series.count_documents({}) == 1
+    db.series.update_one({"_id": job}, {"$set": {"state": "ready", "traces": []}, "$unset": {"slot": ""}})
+    assert series(config()).json()["state"] == "ready"

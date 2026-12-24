@@ -38,6 +38,8 @@ def ensure(db, campaign, point, product, data, *, publish):
                 finalYear=config["finalYear"], configVersion=config["configVersion"], snapshotId=snapshot, state="pending", leaseUntil=EPOCH,
                 coordinates=[page["points"][0][k] for k in ("lon", "lat")], deadline=now + timedelta(hours=6),
                 expiresAt=now + timedelta(days=2))
+    # Um pedido novo refaz a série que falhou; sem isso a falha passageira duraria até a expiração.
+    db.series.delete_one({"_id": key, "campaignId": campaign, "state": "failed"})
     if not db.series.find_one({"_id": key}, {"_id": 1}):
         db.series.update_many({"slot": {"$exists": True}, "deadline": {"$lte": now}},
                              {"$set": {"state": "failed", "reason": "deadline"}, "$unset": {"owner": "", "slot": ""}})
