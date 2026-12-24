@@ -39,6 +39,9 @@ end
 return 0
 """
 
+# Acima disso a entrada é uma miniatura, não uma peça: poucas bastariam para esvaziar o cache local.
+LOCAL_LARGE_ENTRY_BYTES = 512 * 1024
+
 
 class HybridTileCache:
 
@@ -519,6 +522,8 @@ class HybridTileCache:
         self._remove_local(key)
         if len(data) > self.local_cache_max_bytes or self.local_cache_size <= 0:
             return
+        if len(data) > LOCAL_LARGE_ENTRY_BYTES and not self._make_room_for_large(len(data)):
+            return
         expiry = min(time.time() + self.LOCAL_CACHE_TTL,
                      expires_at if expires_at is not None else float('inf'))
         self.local_cache[key] = (data, expiry)
@@ -527,6 +532,21 @@ class HybridTileCache:
                or self.local_cache_bytes > self.local_cache_max_bytes):
             _, (removed, _) = self.local_cache.popitem(last=False)
             self.local_cache_bytes -= len(removed)
+
+    def _make_room_for_large(self, size: int) -> bool:
+        """Limita as entradas grandes a um quarto do cache local, expulsando só outras grandes."""
+        quota = self.local_cache_max_bytes // 4
+        if size > quota:
+            return False
+        large = [(key, len(data)) for key, (data, _) in self.local_cache.items()
+                 if len(data) > LOCAL_LARGE_ENTRY_BYTES]
+        used = sum(length for _, length in large)
+        for key, length in large:
+            if used + size <= quota:
+                break
+            self._remove_local(key)
+            used -= length
+        return True
 
     async def get_meta(self, key: str) -> Optional[Dict[str, Any]]:
         """Busca metadados (URLs do Earth Engine, etc)"""

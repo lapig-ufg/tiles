@@ -691,3 +691,25 @@ async def test_local_copy_is_rechecked_in_storage_when_index_is_unavailable(cach
         assert await cache.get_png('shared') == b'repaired'
     finally:
         await cache.close()
+
+
+def test_entradas_grandes_nao_expulsam_as_pecas_do_cache_local(cache_env):
+    cache, _, _, _ = cache_env
+    cache.local_cache_max_bytes = 16 * 1024 * 1024
+    piece, thumbnail = b'p' * 100_000, b't' * (1024 * 1024)
+    for index in range(20):
+        cache._update_local_cache(f'tile:{index}', piece)
+    for index in range(30):
+        cache._update_local_cache(f'inspace:{index}', thumbnail)
+    kept = [key for key in cache.local_cache if key.startswith('inspace:')]
+    assert kept == [f'inspace:{index}' for index in range(26, 30)]
+    assert all(f'tile:{index}' in cache.local_cache for index in range(20))
+    assert cache.local_cache_bytes == 20 * len(piece) + 4 * len(thumbnail)
+
+
+def test_entrada_maior_que_a_cota_das_grandes_fica_so_no_armazenamento(cache_env):
+    cache, _, _, _ = cache_env
+    cache.local_cache_max_bytes = 4 * 1024 * 1024
+    cache._update_local_cache('pequena', b'p' * 1000)
+    cache._update_local_cache('enorme', b'e' * (2 * 1024 * 1024))
+    assert list(cache.local_cache) == ['pequena'] and cache.local_cache_bytes == 1000
