@@ -1,4 +1,4 @@
-"""Cliente de tokens GEE efêmeros do tvi-api (spec tvi-api 2026-08-12 §8)."""
+"""Cliente de tokens GEE efêmeros do tvi-api."""
 import time
 
 import pytest

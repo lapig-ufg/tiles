@@ -1,8 +1,8 @@
 """
-Tokens GEE efêmeros emitidos pelo tvi-api para operações de campanha
-(spec tvi-api 2026-08-12 §8). O refresh token NUNCA chega aqui — apenas
-access tokens de curta duração, renovados sob demanda pelo endpoint interno
-POST /internal/gee/token, autenticado com o token de serviço do Keycloak.
+Tokens GEE efêmeros emitidos pelo tvi-api para operações de campanha. O
+refresh token NUNCA chega aqui: apenas access tokens de curta duração,
+renovados sob demanda pelo endpoint interno POST /internal/gee/token,
+autenticado com o token de serviço do Keycloak.
 """
 import threading
 import time
