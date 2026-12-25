@@ -46,7 +46,8 @@ async def mosaic(collection: str, vis_name: str, dates: dict, cell: tuple[int, i
                   .filterDate(dates["dtStart"], end)
                   .filterBounds(geom)
                   .map(with_band_check(bands))
-                  .filter(ee.Filter.eq("has_required_bands", 1))
+                  # A conferência devolve um booleano; comparada com 1, nenhuma cena passaria.
+                  .filter(ee.Filter.eq("has_required_bands", True))
                   .sort("CLOUD_COVER", False))
         composite = images.map(scale_landsat).select(bands).mosaic()
     else:

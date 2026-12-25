@@ -34,6 +34,9 @@ def with_band_check(required_bands):
 def build_landsat_best(images, vis):
     size = images.size()
     required_bands = vis['bands']
+    # A conferência devolve um booleano, que não casa com 1: ``valid_images`` sai vazia e a imagem vem do
+    # mosaico abaixo, com a cena menos nublada por cima. Acertar só este filtro passaria a mostrar a
+    # primeira da ordem, que é a mais nublada.
     valid_images = images.map(with_band_check(required_bands)).filter(ee.Filter.eq('has_required_bands', 1))
     valid_size = valid_images.size()
     best = scale_landsat(valid_images.first()).select(required_bands)

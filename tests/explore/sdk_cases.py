@@ -87,7 +87,7 @@ def test_mosaico_landsat_compoe_as_cenas_com_todas_as_bandas_e_sem_teto_de_nuvem
               .filterDate("2023-01-01", "2023-05-01")
               .filterBounds(geom)
               .map(with_band_check(BANDS))
-              .filter(ee.Filter.eq("has_required_bands", 1))
+              .filter(ee.Filter.eq("has_required_bands", True))
               .sort("CLOUD_COVER", False))
     empty = ee.Image.constant([0, 0, 0]).rename(BANDS).updateMask(0)
     expected = ee.Image(ee.Algorithms.If(
