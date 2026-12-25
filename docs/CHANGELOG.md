@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `/api/v2/explore/{map,scenes,series}`: service-account only routes that compute with the caller's own Earth Engine credential
 - `/api/v2`: every endpoint, tiles included, behind a Keycloak token; `TILES_V1_PUBLIC=false` closes V1
 - `TILES_V2_SERVICE_CLIENTS`: only service accounts may enqueue BDC selections and STAC series on `/api/v2`
 - Dedicated Traefik router for `/api/v2`, without the public cache headers

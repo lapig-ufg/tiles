@@ -251,15 +251,19 @@ class RedisAdmission:
                            'a {} imagens simultâneas mesmo com o serviço livre',
                            share.reserve, limits.max_concurrent, share.share)
         self._pending = FairSlots(32, share)
+        self._own_pending = FairSlots(32, share)
 
     def _wait_seconds(self, background):
         if background:
             return min(self.limits.background_wait_seconds, self.limits.wait_seconds)
         return self.limits.wait_seconds
 
-    def _keys(self, project):
+    def _keys(self, project, own_quota=False):
         # O teto comum inclui chamadas sem projeto comprovado e evita somar sua cota à de REST.
-        budgets = ['shared']
+        # Quem paga com o próprio projeto fica fora dele, para não atrasar a plataforma.
+        if own_quota and not project:
+            raise ValueError('own_quota exige o projeto')
+        budgets = [] if own_quota else ['shared']
         if project:
             budgets.append(hashlib.sha256(str(project).encode()).hexdigest())
         return [f'gee:{{admission}}:{budget}:{suffix}' for budget in budgets
@@ -268,12 +272,13 @@ class RedisAdmission:
     def _caller_keys(self, caller):
         return [f'gee:{{admission}}:caller:{caller}:{suffix}' for suffix in ('active', 'rate')] if caller else []
 
-    def acquire(self, *, project=None, operation='download', background=False):
-        caller = None if background else current_caller()
-        keys = self._keys(project)
+    def acquire(self, *, project=None, operation='download', background=False, own_quota=False):
+        caller = None if background or own_quota else current_caller()
+        pending = self._own_pending if own_quota else self._pending
+        keys = self._keys(project, own_quota)
         token = uuid.uuid4().hex
         labels = _labels(operation, background)
-        if not self._pending.acquire(caller):
+        if not pending.acquire(caller):
             gee_admission_rejected_total.labels(**labels, reason='local_queue').inc()
             raise GoogleAdmissionError(1, 'local_queue')
         started = time.monotonic()
@@ -286,12 +291,13 @@ class RedisAdmission:
                 result = self._attempt(keys, token, labels, background, caller)
                 if isinstance(result, GoogleLease):
                     return result
-                time.sleep(self._delay(result, deadline))
+                # A pausa da cota própria responde na hora: esperá-la prenderia o executor de quem explora.
+                time.sleep(self._delay(result, deadline, wait_pause=not own_quota))
         except GoogleAdmissionError as exc:
             gee_admission_rejected_total.labels(**labels, reason=exc.reason).inc()
             raise
         finally:
-            self._pending.release(caller)
+            pending.release(caller)
             gee_admission_wait_seconds.labels(**labels).observe(time.monotonic() - started)
 
     def _attempt(self, keys, token, labels, background, caller=None):
@@ -314,7 +320,7 @@ class RedisAdmission:
         return GoogleLease(self, keys, token, labels, caller_keys[:1]) if result[0] else result
 
     @staticmethod
-    def _delay(result, deadline):
+    def _delay(result, deadline, *, wait_pause=True):
         _, delay_ms, reason = result
         if reason in ('policy_mismatch', b'policy_mismatch'):
             raise GoogleAdmissionError(1, 'policy_mismatch')
@@ -322,7 +328,8 @@ class RedisAdmission:
         delay = max(.001, delay_ms / 1000)
         if isinstance(reason, bytes):
             reason = reason.decode('ascii')
-        if remaining <= 0 or delay > remaining:
+        paused = reason in ('cooldown', 'project_restricted')
+        if remaining <= 0 or delay > remaining or (paused and not wait_pause):
             raise GoogleAdmissionError(delay, reason)
         return min(delay, .05, remaining) if reason in ('concurrency', 'caller_share') else min(delay, remaining)
 
@@ -461,9 +468,9 @@ async def _finish_thread(function, *args, **kwargs):
 
 
 @contextmanager
-def google_request(*, project=None, operation='download', background=False):
+def google_request(*, project=None, operation='download', background=False, own_quota=False):
     lease = get_admission_controller().acquire(
-        project=project, operation=operation, background=background,
+        project=project, operation=operation, background=background, own_quota=own_quota,
     )
     try:
         yield lease

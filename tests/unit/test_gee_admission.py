@@ -698,3 +698,67 @@ def test_sdk_retry_preserves_transport_failure_without_http_or_context_leak(
     assert second.value.http_status is None
     assert second.value.transport_error is None
     assert len(calls) == 1
+
+
+def test_cota_propria_usa_so_o_orcamento_do_projeto(admission, coordinator):
+    lease = coordinator.acquire(project='p', own_quota=True)
+    keys = coordinator.redis.keys('*')
+    assert keys and not [key for key in keys if 'shared' in key or 'caller' in key]
+    lease.release()
+
+
+def test_cota_propria_nao_ocupa_nem_espera_o_orcamento_comum(admission, coordinator):
+    common = [coordinator.acquire(project='a'), coordinator.acquire(project='b')]
+    own = [coordinator.acquire(project='p', own_quota=True) for _ in range(2)]
+    with pytest.raises(admission.GoogleAdmissionError):
+        coordinator.acquire(project='p', own_quota=True)
+    for lease in common:
+        lease.release()
+    coordinator.acquire(project='c').release()
+    for lease in own:
+        lease.release()
+
+
+def test_cota_propria_ignora_a_parte_de_cada_pessoa(admission, coordinator):
+    from app.caller import calling
+
+    with calling('pessoa'):
+        coordinator.acquire(project='p', own_quota=True).release()
+    assert not [key for key in coordinator.redis.keys('*') if 'caller' in key]
+
+
+def test_cota_propria_exige_o_projeto(admission, coordinator):
+    with pytest.raises(ValueError):
+        coordinator.acquire(own_quota=True)
+
+
+def test_fila_local_da_cota_propria_e_separada(admission, coordinator):
+    while coordinator._pending.acquire():
+        pass
+    coordinator.acquire(project='p', own_quota=True).release()
+    with pytest.raises(admission.GoogleAdmissionError):
+        coordinator.acquire(project='p')
+
+
+def test_pausa_da_cota_propria_fica_no_projeto(admission, coordinator):
+    lease = coordinator.acquire(project='p', own_quota=True)
+    lease.response(429, '8')
+    lease.release()
+    coordinator.acquire(project='outro').release()
+    with pytest.raises(admission.GoogleAdmissionError) as error:
+        coordinator.acquire(project='p', own_quota=True)
+    assert error.value.reason == 'cooldown'
+
+
+@pytest.mark.parametrize('reason', ['cooldown', 'project_restricted'])
+def test_cota_propria_recusa_a_pausa_sem_esperar_por_ela(admission, monkeypatch, reason):
+    client = fakeredis.FakeRedis(server=fakeredis.FakeServer(), decode_responses=True)
+    coordinator = admission.RedisAdmission(client, admission.AdmissionLimits())
+    client.set(coordinator._keys('p', True)[-1], reason, px=3000)
+    slept = []
+    monkeypatch.setattr(admission, 'time', SimpleNamespace(monotonic=time.monotonic, sleep=slept.append))
+    with pytest.raises(admission.GoogleAdmissionError) as error:
+        coordinator.acquire(project='p', own_quota=True)
+    assert error.value.reason == reason
+    assert 2 < error.value.retry_after <= 3
+    assert not slept

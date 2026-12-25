@@ -3,7 +3,7 @@ from typing import List, Tuple
 
 from app.modules.timeseries_data import (
     apply_smoothing, build_ndwi_plotly_response, build_plotly_response, build_precipitation_expr,
-    parse_smoothing_method, process_gee_region_data, process_precipitation_data,
+    parse_smoothing_method, process_gee_region_data, process_precipitation_data, series_response,
 )
 
 

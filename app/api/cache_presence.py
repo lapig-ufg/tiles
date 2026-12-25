@@ -6,7 +6,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -15,13 +15,11 @@ from app.cache.request_key import CachedImage, cached_image
 from app.core.config import logger
 from app.modules.bdc.offline_tiles import read_expiry
 from app.modules.bdc.read_pool import read_pool
-from app.v2.gateway import principal
+from app.v2.gateway import require_service
 
 MAX_ITEMS = 200
 CONCURRENCY = 16
 RETRY_AFTER_SECONDS = 30
-# A entrada da V2 recusa com o mesmo status quem não é administrador; o motivo separa os casos.
-NOT_SERVICE_ACCOUNT = "service_account_required"
 
 router = APIRouter()
 
@@ -34,16 +32,6 @@ class PresenceItem(BaseModel):
 
 class PresenceRequest(BaseModel):
     items: list[PresenceItem] = Field(max_length=MAX_ITEMS)
-
-
-def require_service(request: Request) -> None:
-    # A entrada da V2 deixa o administrador passar em qualquer rota, e a V1 pode estar pública.
-    identity = principal(request)
-    if identity is None:
-        raise HTTPException(404)
-    if not identity.service:
-        raise HTTPException(403, "Operação restrita à conta de serviço",
-                            headers={"X-Error-Reason": NOT_SERVICE_ACCOUNT})
 
 
 async def _expiry(image: CachedImage, bdc_slots: asyncio.Semaphore) -> float | None:

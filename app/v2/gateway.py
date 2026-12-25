@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 import httpx
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 
@@ -32,7 +32,10 @@ READ = {
 # Reservadas à tvi-api. As que enfileiram trabalho na origem dependem de ela conferir antes a
 # participação na campanha, o que um usuário com o próprio token contornaria chamando daqui; a de
 # presença consulta o cache em lote para ela.
-SERVICE = {"POST": re.compile(r"layers/stac/(series|tile)/context|bdc/selection-jobs|cache/presence")}
+EXPLORE = r"explore/(map|scenes|series)"
+SERVICE = {"POST": re.compile(r"layers/stac/(series|tile)/context|bdc/selection-jobs|cache/presence|" + EXPLORE)}
+# A entrada da V2 recusa com o mesmo status quem não é administrador; o motivo separa os casos.
+NOT_SERVICE_ACCOUNT = "service_account_required"
 REFRESHED_HEADERS = {"X-Tile-Refreshed": "1"}
 
 
@@ -72,6 +75,16 @@ class GatewayConfig:
 def principal(request) -> Principal | None:
     """Identidade validada pela entrada da V2; ausente nas chamadas da V1."""
     return request.scope.get("state", {}).get("principal")
+
+
+def require_service(request: Request) -> None:
+    # A entrada da V2 deixa o administrador passar em qualquer rota, e a V1 pode estar pública.
+    identity = principal(request)
+    if identity is None:
+        raise HTTPException(404)
+    if not identity.service:
+        raise HTTPException(403, "Operação restrita à conta de serviço",
+                            headers={"X-Error-Reason": NOT_SERVICE_ACCOUNT})
 
 
 def refresh_requested(request) -> bool:
@@ -137,7 +150,10 @@ class KeycloakGateway:
         )
         service = SERVICE.get(scope["method"]) if own_account and claims["azp"] in self.config.services else None
         if not admin and not any(rule and rule.fullmatch(path) for rule in (readable, service)):
-            raise HTTPException(403, "Operação restrita à administração", headers=PRIVATE_HEADERS)
+            headers = PRIVATE_HEADERS
+            if scope["method"] == "POST" and re.fullmatch(EXPLORE, path):
+                headers = {**headers, "X-Error-Reason": NOT_SERVICE_ACCOUNT}
+            raise HTTPException(403, "Operação restrita à administração", headers=headers)
         return Principal(claims["azp"], subject, admin, own_account and claims["azp"] in self.config.services)
 
     async def __call__(self, scope, receive, send) -> None:

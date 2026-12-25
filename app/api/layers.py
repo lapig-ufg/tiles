@@ -185,7 +185,7 @@ def _check_grid(x: int, y: int, z: int):
         raise HTTPException(400, "Bloco fora da grade do zoom")
 
 
-async def _check_capability(name: str, year: int, period: str, visparam: str):
+async def _collection_capability(name: str) -> dict[str, Any]:
     provider = get_capabilities_provider()
     capabilities = await provider.get_capabilities()
     
@@ -193,12 +193,21 @@ async def _check_capability(name: str, year: int, period: str, visparam: str):
                        capabilities["collections"]), None)
     if not meta:
         raise HTTPException(404, f"Camada {name} não registrada")
+    return meta
+
+
+def _check_visparam(meta: dict[str, Any], visparam: str):
+    if visparam not in meta["visparam"]:
+        raise HTTPException(404, f"Visparam inválido {visparam}")
+
+
+async def _check_capability(name: str, year: int, period: str, visparam: str):
+    meta = await _collection_capability(name)
     if year not in meta["year"]:
         raise HTTPException(404, f"Ano inválido {year}")
     if period not in meta["period"]:
         raise HTTPException(404, f"Período inválido {period}")
-    if visparam not in meta["visparam"]:
-        raise HTTPException(404, f"Visparam inválido {visparam}")
+    _check_visparam(meta, visparam)
 
 # --------------------------------------------------------------------------- #
 # Builders específicos                                                        #

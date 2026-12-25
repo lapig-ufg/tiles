@@ -334,3 +334,52 @@ Para dúvidas ou problemas:
 - Verifique os logs em `/api/metrics`
 - Status da fila: `/api/stats`
 - Documentação Swagger: `/docs`
+
+## Exploração com a credencial de quem pede
+
+Rotas que montam mapas, cenas e séries na conta do Google Earth Engine de quem está explorando, sem usar as contas de serviço da plataforma. Só a conta de serviço da `tvi-api` as alcança, pela V2: os demais recebem 403 com `X-Error-Reason: service_account_required`, e a V1 responde 404.
+
+A credencial vai no corpo de todos os pedidos, em `"credential": {"accessToken": "...", "projectId": "..."}`. Ela não é guardada nem registrada em log, e nenhum resultado é guardado no servidor. Cada chamada consome apenas o orçamento do projeto informado.
+
+### `POST /api/v2/explore/map`
+
+Mosaico do período sobre uma célula, que é o bloco do zoom 8 que contém a peça pedida. A composição põe a cena menos nublada por cima; período sem cena gera mapa transparente. `month` acompanha somente `period=MONTH`.
+
+```json
+{"credential": {}, "collection": "s2_harmonized", "visParam": "tvi-green",
+ "period": "WET", "year": 2023, "month": null, "cell": {"x": 93, "y": 139}}
+```
+
+Cena individual, sem período nem célula:
+
+```json
+{"credential": {}, "collection": "landsat", "visParam": "landsat-tvi-false",
+ "imageId": "LANDSAT/LC08/C02/T1_L2/LC08_223071_20240703"}
+```
+
+Resposta: `{"url": "https://earthengine.googleapis.com/v1/projects/p/maps/m/tiles/{z}/{x}/{y}"}`. O endereço dá acesso às imagens sem autenticação: quem chama não deve repassá-lo.
+
+### `POST /api/v2/explore/scenes`
+
+`{credential, collection, lat, lon, start, end, maxCloud, sort: "date_asc"|"cloud_asc", limit, offset, bufferMeters}`. Resposta no formato de `GET /api/imagery/{layer}/catalog`, com o mesmo limite de 540 dias.
+
+### `POST /api/v2/explore/series`
+
+`{credential, sensor: "landsat"|"modis"|"sentinel2", index: "ndvi"|"ndwi", lat, lon, start?, end?, method?}`. Resposta no formato das rotas de `/api/timeseries`, com o mesmo intervalo padrão.
+
+### Falhas
+
+| Situação | Status | `X-Error-Reason` |
+|---|---|---|
+| Token recusado pelo Google | 409 | `token_rejected` |
+| API do Earth Engine desligada no projeto | 422 | `project_api_disabled` |
+| Projeto não registrado no Earth Engine | 422 | `project_not_registered` |
+| Conta sem permissão no projeto | 422 | `project_permission_denied` |
+| Projeto inexistente ou apagado | 422 | `project_not_found` |
+| Cota do projeto ou modo restrito | 429, com `Retry-After` | `quota_exceeded` ou `project_restricted` |
+| Cena inexistente | 404 | `image_not_found` |
+| Pedido inválido | 400 ou 404 | sem motivo |
+| Outra recusa do Google | 502 | `computation_failed` |
+| Serviço ocupado | 503, com `Retry-After` | `service_busy` |
+
+A recusa de pedido inválido informa o campo e o tipo do erro, sem repetir o que foi recebido.

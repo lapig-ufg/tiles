@@ -20,10 +20,7 @@ def ordered_landsat_images(geom, dates, collection):
             .sort('CLOUD_COVER', False))
 
 
-def build_landsat_best(images, vis):
-    size = images.size()
-    required_bands = vis['bands']
-
+def with_band_check(required_bands):
     def has_required_bands(image):
         band_names = image.bandNames()
         has_all = ee.List(required_bands).map(
@@ -31,7 +28,13 @@ def build_landsat_best(images, vis):
         ).reduce(ee.Reducer.min())
         return image.set('has_required_bands', has_all)
 
-    valid_images = images.map(has_required_bands).filter(ee.Filter.eq('has_required_bands', 1))
+    return has_required_bands
+
+
+def build_landsat_best(images, vis):
+    size = images.size()
+    required_bands = vis['bands']
+    valid_images = images.map(with_band_check(required_bands)).filter(ee.Filter.eq('has_required_bands', 1))
     valid_size = valid_images.size()
     best = scale_landsat(valid_images.first()).select(required_bands)
     fallback = images.map(scale_landsat).map(

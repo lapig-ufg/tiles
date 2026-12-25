@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from typing import Dict, List, Optional, Tuple
 
 import ee
@@ -241,3 +243,23 @@ def parse_smoothing_method(method_str: Optional[str]) -> SmoothingMethod:
         return SmoothingMethod(method_str.lower())
     except ValueError:
         return DEFAULT_METHOD
+
+
+def series_response(
+    sensor: str,
+    index: str,
+    series_data: list,
+    precip_data: list,
+    method: SmoothingMethod,
+) -> List[Dict]:
+    """Monta a resposta da série a partir do que o Earth Engine calculou."""
+    if index == "ndwi":
+        valid_range = (-1, 1)
+    else:
+        # O Sentinel-2 entrega o NDVI como calculado, sem corte.
+        valid_range = {"landsat": (0, 1), "modis": (-1, 1)}.get(sensor)
+    dates, values = process_gee_region_data(series_data, index.upper(), valid_range=valid_range)
+    smoothed = apply_smoothing(dates, values, Satellite(sensor), method)
+    precip_dates, precip_values = process_precipitation_data(precip_data)
+    build = build_ndwi_plotly_response if index == "ndwi" else build_plotly_response
+    return build(dates, values, smoothed, precip_dates, precip_values, method)

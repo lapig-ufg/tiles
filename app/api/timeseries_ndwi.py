@@ -3,31 +3,23 @@ Endpoints de séries temporais — NDWI (Landsat, Sentinel-2, MODIS) e Precipita
 
 Endpoints independentes para o índice NDWI, separados dos endpoints NDVI.
 """
-from datetime import datetime, timedelta
 from typing import Optional
 
 import ee
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 
-from app.modules.timeseries_expressions import landsat_ndwi, modis_ndwi
-from app.services.timeseries_service import (
-    apply_smoothing,
-    build_ndwi_plotly_response,
-    build_precipitation_expr,
-    parse_smoothing_method,
-    process_gee_region_data,
-    process_precipitation_data,
+from app.modules.timeseries_expressions import (
+    landsat_ndwi,
+    modis_ndwi,
+    sentinel2_ndwi,
+    series_period,
 )
+from app.services.timeseries_service import parse_smoothing_method, series_response
 from app.core.config import logger
 from app.utils.ee_compute import compute_parallel
-from app.utils.smoothing.config import Satellite
 
 router = APIRouter()
-
-# Data de início da coleção COPERNICUS/S2_SR_HARMONIZED (primeira imagem disponível).
-# Usada como default de data_inicio para que a série temporal Sentinel-2 cubra todo o histórico.
-S2_SR_HARMONIZED_START = "2017-03-28"
 
 
 def _handle_ee_quota_error(exc: ee.EEException) -> None:
@@ -49,25 +41,16 @@ async def timeseries_ndwi_landsat(
         method: Optional[str] = Query(None, description="Smoothing method: raw, savgol, whittaker, spline, loess"),
 ):
     try:
-        if not data_fim:
-            data_fim = datetime.now().strftime('%Y-%m-%d')
-        if not data_inicio:
-            data_inicio = (datetime.now() - timedelta(days=365 * 50)).strftime('%Y-%m-%d')
-
+        data_inicio, data_fim = series_period("landsat", data_inicio, data_fim)
         smoothing_method = parse_smoothing_method(method)
-        ndwi_expr, precip_expr = landsat_ndwi(lon, lat, data_inicio, data_fim)
+        index_expr, precip_expr = landsat_ndwi(lon, lat, data_inicio, data_fim)
 
-        ndwi_data, precip_data = await compute_parallel(ndwi_expr, precip_expr)
+        # Computar índice e precipitação em paralelo via REST API
+        index_data, precip_data = await compute_parallel(index_expr, precip_expr)
 
-        ndwi_dates, ndwi_values = process_gee_region_data(ndwi_data, 'NDWI', valid_range=(-1, 1))
-        ndwi_smoothed = apply_smoothing(ndwi_dates, ndwi_values, Satellite.LANDSAT, smoothing_method)
-        precip_dates, precip_values = process_precipitation_data(precip_data)
-
-        plotly_data = build_ndwi_plotly_response(
-            ndwi_dates, ndwi_values, ndwi_smoothed,
-            precip_dates, precip_values, smoothing_method,
-        )
-        return JSONResponse(content=plotly_data)
+        return JSONResponse(content=series_response(
+            "landsat", "ndwi", index_data, precip_data, smoothing_method,
+        ))
 
     except ee.EEException as e:
         _handle_ee_quota_error(e)
@@ -87,25 +70,16 @@ async def timeseries_ndwi_modis(
         method: Optional[str] = Query(None, description="Smoothing method: raw, savgol, whittaker, spline, loess"),
 ):
     try:
-        if not data_fim:
-            data_fim = datetime.now().strftime('%Y-%m-%d')
-        if not data_inicio:
-            data_inicio = (datetime.now() - timedelta(days=365 * 20)).strftime('%Y-%m-%d')
-
+        data_inicio, data_fim = series_period("modis", data_inicio, data_fim)
         smoothing_method = parse_smoothing_method(method)
-        ndwi_expr, precip_expr = modis_ndwi(lon, lat, data_inicio, data_fim)
+        index_expr, precip_expr = modis_ndwi(lon, lat, data_inicio, data_fim)
 
-        ndwi_data, precip_data = await compute_parallel(ndwi_expr, precip_expr)
+        # Computar índice e precipitação em paralelo via REST API
+        index_data, precip_data = await compute_parallel(index_expr, precip_expr)
 
-        ndwi_dates, ndwi_values = process_gee_region_data(ndwi_data, 'NDWI', valid_range=(-1, 1))
-        ndwi_smoothed = apply_smoothing(ndwi_dates, ndwi_values, Satellite.MODIS, smoothing_method)
-        precip_dates, precip_values = process_precipitation_data(precip_data)
-
-        plotly_data = build_ndwi_plotly_response(
-            ndwi_dates, ndwi_values, ndwi_smoothed,
-            precip_dates, precip_values, smoothing_method,
-        )
-        return JSONResponse(content=plotly_data)
+        return JSONResponse(content=series_response(
+            "modis", "ndwi", index_data, precip_data, smoothing_method,
+        ))
 
     except ee.EEException as e:
         _handle_ee_quota_error(e)
@@ -125,49 +99,16 @@ async def timeseries_ndwi_sentinel2(
     method: Optional[str] = Query(None, description="Smoothing method: raw, savgol, whittaker, spline, loess"),
 ):
     try:
-        if not data_fim:
-            data_fim = datetime.now().strftime('%Y-%m-%d')
-        if not data_inicio:
-            # Cobre toda a série do S2_SR_HARMONIZED (início da coleção: 2017-03-28).
-            # Antes usava janela deslizante de 4,5 anos, que truncava o início em ~2022.
-            data_inicio = S2_SR_HARMONIZED_START
-
+        data_inicio, data_fim = series_period("sentinel2", data_inicio, data_fim)
         smoothing_method = parse_smoothing_method(method)
-        point = ee.Geometry.Point([lon, lat])
+        index_expr, precip_expr = sentinel2_ndwi(lon, lat, data_inicio, data_fim)
 
-        def maskS2clouds(image):
-            qa = image.select('QA60')
-            cloudBitMask = 1 << 10
-            cirrusBitMask = 1 << 11
-            mask = qa.bitwiseAnd(cloudBitMask).eq(0).And(qa.bitwiseAnd(cirrusBitMask).eq(0))
-            return image.updateMask(mask).divide(10000).copyProperties(image, ["system:time_start"])
+        # Computar índice e precipitação em paralelo via REST API
+        index_data, precip_data = await compute_parallel(index_expr, precip_expr)
 
-        def addNdwi(image):
-            ndwi = image.normalizedDifference(['B3', 'B8']).rename('NDWI')
-            return image.addBands(ndwi)
-
-        s2 = (ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
-              .filterDate(data_inicio, data_fim)
-              .filterBounds(point)
-              .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 20))
-              .map(maskS2clouds))
-
-        s2_ndwi = s2.map(addNdwi)
-
-        ndwi_expr = s2_ndwi.select(['NDWI']).getRegion(point, 10)
-        precip_expr = build_precipitation_expr(point, data_inicio, data_fim, scale=5000)
-
-        ndwi_data, precip_data = await compute_parallel(ndwi_expr, precip_expr)
-
-        ndwi_dates, ndwi_values = process_gee_region_data(ndwi_data, 'NDWI', valid_range=(-1, 1))
-        ndwi_smoothed = apply_smoothing(ndwi_dates, ndwi_values, Satellite.SENTINEL2, smoothing_method)
-        precip_dates, precip_values = process_precipitation_data(precip_data)
-
-        plotly_data = build_ndwi_plotly_response(
-            ndwi_dates, ndwi_values, ndwi_smoothed,
-            precip_dates, precip_values, smoothing_method,
-        )
-        return JSONResponse(content=plotly_data)
+        return JSONResponse(content=series_response(
+            "sentinel2", "ndwi", index_data, precip_data, smoothing_method,
+        ))
 
     except ee.EEException as e:
         _handle_ee_quota_error(e)

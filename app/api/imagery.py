@@ -167,6 +167,13 @@ async def _list_s2_catalog(
     sort: str, max_cloud: int, limit: int, offset: int,
 ) -> dict:
     """Lista imagens S2 via REST API assíncrona (substitui .getInfo())."""
+    return await compute_value(s2_catalog_expression(region, start, end, sort, max_cloud, limit, offset))
+
+
+def s2_catalog_expression(
+    region: ee.Geometry, start: str, end: str,
+    sort: str, max_cloud: int, limit: int, offset: int,
+) -> ee.Dictionary:
     col = (
         ee.ImageCollection("COPERNICUS/S2_HARMONIZED")
         .filterDate(start, end)
@@ -194,8 +201,7 @@ async def _list_s2_catalog(
         return ee.Dictionary(props)
 
     items = page.map(extract)
-    expr = ee.Dictionary({"total": total, "items": items})
-    return await compute_value(expr)
+    return ee.Dictionary({"total": total, "items": items})
 
 
 async def _list_landsat_catalog(
@@ -203,6 +209,16 @@ async def _list_landsat_catalog(
     sort: str, max_cloud: int, limit: int, offset: int,
 ) -> dict:
     """Lista imagens Landsat via REST API assíncrona (substitui .getInfo())."""
+    expr = landsat_catalog_expression(region, start, end, sort, max_cloud, limit, offset)
+    if expr is None:
+        return {"total": 0, "items": []}
+    return await compute_value(expr)
+
+
+def landsat_catalog_expression(
+    region: ee.Geometry, start: str, end: str,
+    sort: str, max_cloud: int, limit: int, offset: int,
+) -> ee.Dictionary | None:
     dt_start = datetime.strptime(start, "%Y-%m-%d")
     dt_end = datetime.strptime(end, "%Y-%m-%d")
     collections = generate_landsat_list(dt_start.year, dt_end.year)
@@ -218,7 +234,7 @@ async def _list_landsat_catalog(
         merged = c if merged is None else merged.merge(c)
 
     if merged is None:
-        return {"total": 0, "items": []}
+        return None
 
     merged = merged.filter(ee.Filter.lte(LANDSAT_CLOUD_PROP, max_cloud))
     total = merged.size()
@@ -242,8 +258,7 @@ async def _list_landsat_catalog(
         return ee.Dictionary(props)
 
     items = page.map(extract)
-    expr = ee.Dictionary({"total": total, "items": items})
-    return await compute_value(expr)
+    return ee.Dictionary({"total": total, "items": items})
 
 
 # --------------------------------------------------------------------------- #
@@ -253,9 +268,7 @@ async def _list_landsat_catalog(
 @gee_retry()
 def _create_s2_image_layer_sync(image_id: str, vis: dict) -> str:
     """Gera URL de tiles para uma imagem S2 individual."""
-    image = ee.Image(image_id)
-    if "select" in vis:
-        image = image.select(*vis["select"])
+    image = s2_scene_image(image_id, vis)
     map_id = ee.data.getMapId({"image": image, **vis["visparam"]})
     return map_id["tile_fetcher"].url_format
 
@@ -263,6 +276,19 @@ def _create_s2_image_layer_sync(image_id: str, vis: dict) -> str:
 @gee_retry()
 def _create_landsat_image_layer_sync(image_id: str, vis: dict) -> str:
     """Gera URL de tiles para uma imagem Landsat individual."""
+    image = landsat_scene_image(image_id, vis)
+    map_id = ee.data.getMapId({"image": image, **vis})
+    return map_id["tile_fetcher"].url_format
+
+
+def s2_scene_image(image_id: str, vis: dict) -> ee.Image:
+    image = ee.Image(image_id)
+    if "select" in vis:
+        image = image.select(*vis["select"])
+    return image
+
+
+def landsat_scene_image(image_id: str, vis: dict) -> ee.Image:
     image = ee.Image(image_id)
     # Scaling das bandas SR
     image = image.addBands(
@@ -272,8 +298,7 @@ def _create_landsat_image_layer_sync(image_id: str, vis: dict) -> str:
         band_names = image.bandNames()
         available = band_names.filter(ee.Filter.inList("item", vis["bands"]))
         image = image.select(available)
-    map_id = ee.data.getMapId({"image": image, **vis})
-    return map_id["tile_fetcher"].url_format
+    return image
 
 
 # --------------------------------------------------------------------------- #

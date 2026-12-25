@@ -105,12 +105,12 @@ cp .env.example .env
 
 ### API V2: token do Keycloak em todos os endpoints
 
-Toda rota de `/api/...` tem equivalente em `/api/v2/...`, inclusive as imagens, e a V2 só responde a um token válido do Keycloak do LAPIG (`Authorization: Bearer`). A leitura de tiles, cenas, séries e catálogo é liberada aos clients autorizados; os pedidos que enfileiram trabalho (`POST bdc/selection-jobs` e `POST layers/stac/series/context`) ficam restritos à conta de serviço da `tvi-api`; as demais operações exigem o papel `tvi_super_admin`. As respostas saem com `Cache-Control: private, no-store`, para que nenhum proxy as compartilhe; no Traefik, a V2 usa o roteador `tiles-v2`, sem o middleware de cache público.
+Toda rota de `/api/...` tem equivalente em `/api/v2/...`, inclusive as imagens, e a V2 só responde a um token válido do Keycloak do LAPIG (`Authorization: Bearer`). A leitura de tiles, cenas, séries e catálogo é liberada aos clients autorizados; os pedidos que enfileiram trabalho (`POST bdc/selection-jobs` e `POST layers/stac/series/context`) e as rotas de exploração (`POST explore/map`, `explore/scenes` e `explore/series`) ficam restritos à conta de serviço da `tvi-api`; as demais operações exigem o papel `tvi_super_admin`. As respostas saem com `Cache-Control: private, no-store`, para que nenhum proxy as compartilhe; no Traefik, a V2 usa o roteador `tiles-v2`, sem o middleware de cache público.
 
 | Variável | Descrição | Valor Padrão |
 |----------|-----------|---------------|
 | **TILES_V2_CLIENTS** | Clients (`azp`) aceitos na V2 | `tvi-app,tvi-api` |
-| **TILES_V2_SERVICE_CLIENTS** | Clients cuja conta de serviço pode enfileirar seleções do BDC e séries STAC (`POST`) | `tvi-api` |
+| **TILES_V2_SERVICE_CLIENTS** | Clients cuja conta de serviço pode enfileirar seleções do BDC e séries STAC e usar as rotas de exploração (`POST`) | `tvi-api` |
 | **TILES_V2_AUDIENCES** | Audiências aceitas (`aud`) | `tvi-api,imagery-v2-api` |
 | **TILES_V1_PUBLIC** | `false` fecha a V1 e a documentação; restam `/health/light` e `/metrics` | `true` |
 | **TILES_KEYCLOAK_CLIENT_ID** | Client confidencial usado pelo tiles ao chamar a `tvi-api` | `tiles-api` |

@@ -1,6 +1,22 @@
+from datetime import datetime, timedelta
+
 import ee
 
 from app.modules.timeseries_data import build_precipitation_expr
+
+# Primeira imagem da coleção COPERNICUS/S2_SR_HARMONIZED: a série Sentinel-2 cobre todo o histórico.
+S2_SR_HARMONIZED_START = "2017-03-28"
+_DEFAULT_YEARS = {"landsat": 50, "modis": 20}
+
+
+def series_period(sensor, data_inicio, data_fim):
+    """Completa o intervalo da série quando o pedido omite o início ou o fim."""
+    if not data_fim:
+        data_fim = datetime.now().strftime('%Y-%m-%d')
+    if not data_inicio:
+        data_inicio = (S2_SR_HARMONIZED_START if sensor == "sentinel2" else
+                       (datetime.now() - timedelta(days=365 * _DEFAULT_YEARS[sensor])).strftime('%Y-%m-%d'))
+    return data_inicio, data_fim
 
 
 def landsat_ndvi(lon, lat, data_inicio, data_fim):
@@ -120,3 +136,35 @@ def modis_ndwi(lon, lat, data_inicio, data_fim):
     ndwi_expr = mod09_ndwi.getRegion(point, 500)
     precip_expr = build_precipitation_expr(point, data_inicio, data_fim, scale=5000)
     return ndwi_expr, precip_expr
+
+
+def _sentinel2(lon, lat, data_inicio, data_fim, index, bands):
+    point = ee.Geometry.Point([lon, lat])
+
+    def maskS2clouds(image):
+        qa = image.select('QA60')
+        cloudBitMask = 1 << 10
+        cirrusBitMask = 1 << 11
+        mask = qa.bitwiseAnd(cloudBitMask).eq(0).And(qa.bitwiseAnd(cirrusBitMask).eq(0))
+        return image.updateMask(mask).divide(10000).copyProperties(image, ["system:time_start"])
+
+    def add_index(image):
+        return image.addBands(image.normalizedDifference(bands).rename(index))
+
+    s2 = (ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+          .filterDate(data_inicio, data_fim)
+          .filterBounds(point)
+          .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 20))
+          .map(maskS2clouds))
+
+    index_expr = s2.map(add_index).select([index]).getRegion(point, 10)
+    precip_expr = build_precipitation_expr(point, data_inicio, data_fim, scale=5000)
+    return index_expr, precip_expr
+
+
+def sentinel2_ndvi(lon, lat, data_inicio, data_fim):
+    return _sentinel2(lon, lat, data_inicio, data_fim, 'NDVI', ['B8', 'B4'])
+
+
+def sentinel2_ndwi(lon, lat, data_inicio, data_fim):
+    return _sentinel2(lon, lat, data_inicio, data_fim, 'NDWI', ['B3', 'B8'])

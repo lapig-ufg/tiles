@@ -26,7 +26,7 @@ def bearer(value):
 def build(provider):
     from fastapi import Depends
 
-    from app.api import cache_presence, tvi_profiles
+    from app.api import cache_presence, explore, tvi_profiles
     from app.caller import current_caller
     from app.core.auth import SuperAdminRequired
     from app.modules.bdc.auth import verify_bdc_service
@@ -49,6 +49,7 @@ def build(provider):
         app.get("/admin/gee/pool")(echo)
         app.post("/api/bdc/selection-jobs", dependencies=[Depends(verify_bdc_service)])(echo)
         app.include_router(cache_presence.router, prefix="/api/cache")
+        app.include_router(explore.router, prefix="/api/explore")
 
         @app.websocket("/api/cache/ws/monitor")
         async def monitor(ws):
@@ -217,6 +218,23 @@ def test_conferencia_e_liberada_somente_a_conta_de_servico(build, keys):
     assert admin.status_code == 403 and admin.json() == {"detail": "Operação restrita à conta de serviço"}
     assert presence().json() == {"detail": "Operação restrita à administração"}
     assert client.post("/api/cache/presence", json={"items": []}).status_code == 404
+
+
+@pytest.mark.parametrize("path", ["explore/map", "explore/scenes", "explore/series"])
+def test_exploracao_e_liberada_somente_a_conta_de_servico(build, keys, path):
+    client = build()
+
+    def explore(**claims):
+        return client.post(f"/api/v2/{path}", json={}, headers=bearer(token(keys, **claims)))
+
+    accepted = explore(azp="tvi-api", preferred_username="service-account-tvi-api")
+    assert accepted.status_code == 400
+    assert accepted.headers["cache-control"] == "private, no-store"
+    for claims in ({}, ADMIN, {"azp": "tvi-api", "preferred_username": "ana"}):
+        refused = explore(**claims)
+        assert refused.status_code == 403
+        assert refused.headers["x-error-reason"] == "service_account_required"
+    assert client.post(f"/api/{path}", json={}).status_code == 404
 
 
 @pytest.mark.parametrize("services, status", [("tvi-api", 422), ("outro-client", 403)])

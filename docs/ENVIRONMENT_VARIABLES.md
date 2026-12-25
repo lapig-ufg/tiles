@@ -109,6 +109,12 @@ This document describes all available environment variables for configuring the 
 - **Recommendation**: `(2 x number of CPUs) + 1`
 - **Example**: `WORKERS=4`
 
+### EXPLORE_WORKERS
+- **Description**: Threads, por processo, das chamadas ao Earth Engine feitas com a credencial de quem explora (`/api/v2/explore/*`). O executor é separado do que atende a inspeção e aceita até 64 pedidos à espera; além disso, responde 503 com `Retry-After`
+- **Type**: Integer
+- **Default**: `16`
+- **Example**: `EXPLORE_WORKERS=8`
+
 ### CELERY_BROKER_URL
 - **Description**: Celery broker URL (Redis)
 - **Type**: String
