@@ -36,6 +36,7 @@ from app.utils.ee_compute import compute_value
 from app.utils.ee_tile_fetch import fetch_tile_with_rotation
 from app.utils.http import EarthEngineRateLimitedError
 from app.v2.gateway import REFRESHED_HEADERS, refresh_requested
+from app.visualization.indices import resolve_visualization
 from app.visualization.vis_params_db import get_landsat_vis_params_async
 from app.visualization.vis_params_loader import get_visparams, generate_landsat_list
 
@@ -278,16 +279,16 @@ def landsat_catalog_expression(
 @gee_retry()
 def _create_s2_image_layer_sync(image_id: str, vis: dict) -> str:
     """Gera URL de tiles para uma imagem S2 individual."""
-    image = s2_scene_image(image_id, vis)
-    map_id = ee.data.getMapId({"image": image, **vis["visparam"]})
+    image, vis_ee = resolve_visualization(s2_scene_image(image_id, vis), vis["visparam"])
+    map_id = ee.data.getMapId({"image": image, **vis_ee})
     return map_id["tile_fetcher"].url_format
 
 
 @gee_retry()
 def _create_landsat_image_layer_sync(image_id: str, vis: dict) -> str:
     """Gera URL de tiles para uma imagem Landsat individual."""
-    image = landsat_scene_image(image_id, vis)
-    map_id = ee.data.getMapId({"image": image, **vis})
+    image, vis_ee = resolve_visualization(landsat_scene_image(image_id, vis), vis)
+    map_id = ee.data.getMapId({"image": image, **vis_ee})
     return map_id["tile_fetcher"].url_format
 
 

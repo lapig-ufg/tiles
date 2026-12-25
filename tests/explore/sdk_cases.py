@@ -31,7 +31,12 @@ def documents():
         satellite_configs=[{"collection_id": collection, "vis_params": {
             "bands": BANDS, "min": [0.05, 0.05, 0.03], "max": [0.6, 0.55, 0.3], "gamma": [1.2]}}
             for collection in ("LANDSAT/LC08/C02/T1_L2", "LANDSAT/LC09/C02/T1_L2")])
-    return {document.name: document for document in (sentinel, index, landsat)}
+    landsat_index = VisParamDocument(
+        _id="landsat-tvi-ndvi", name="landsat-tvi-ndvi", display_name="NDVI", category="landsat",
+        satellite_configs=[{"collection_id": "LANDSAT/LC08/C02/T1_L2", "vis_params": {
+            **ndvi, "bands": ["SR_B5", "SR_B4"],
+            "index": {"type": "normalized_difference", "bands": ["SR_B5", "SR_B4"]}}}])
+    return {document.name: document for document in (sentinel, index, landsat, landsat_index)}
 
 
 @pytest.fixture(autouse=True)
@@ -112,7 +117,9 @@ def test_mesma_celula_gera_a_mesma_expressao():
 
 @pytest.mark.parametrize("collection, vis_name, image_id", [
     ("s2_harmonized", "tvi-green", "COPERNICUS/S2_HARMONIZED/20230105T1_T22KGF"),
+    ("s2_harmonized", "tvi-ndvi", "COPERNICUS/S2_HARMONIZED/20230105T1_T22KGF"),
     ("landsat", "landsat-tvi-false", "LANDSAT/LC08/C02/T1_L2/LC08_223071_20240703"),
+    ("landsat", "landsat-tvi-ndvi", "LANDSAT/LC08/C02/T1_L2/LC08_223071_20240703"),
 ])
 def test_cena_usa_a_mesma_montagem_da_rota_publica(monkeypatch, collection, vis_name, image_id):
     from app.api import imagery
@@ -120,7 +127,7 @@ def test_cena_usa_a_mesma_montagem_da_rota_publica(monkeypatch, collection, vis_
     captured = []
 
     def mapid(parameters):
-        captured.append(parameters["image"])
+        captured.append(parameters)
         return {"tile_fetcher": type("Fetcher", (), {"url_format": ""})()}
 
     monkeypatch.setattr(ee.data, "getMapId", mapid)
@@ -131,7 +138,8 @@ def test_cena_usa_a_mesma_montagem_da_rota_publica(monkeypatch, collection, vis_
     else:
         public = asyncio.run(imagery._vis_param_for_s2(vis_name))
         imagery._create_s2_image_layer_sync.__wrapped__(image_id, public)
-    assert text(image) == text(captured[0])
+    assert text(image) == text(captured[0]["image"])
+    assert [captured[0].get(key) for key in ("bands", "palette")] == [vis.get(key) for key in ("bands", "palette")]
     assert all(isinstance(value, float) for value in vis["min"])
 
 
