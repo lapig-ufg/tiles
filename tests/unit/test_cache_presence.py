@@ -406,6 +406,12 @@ def test_somente_a_conta_de_servico_confere(client, world, headers, status):
     assert check(client, [], headers=headers).status_code == status
 
 
+def test_recusa_a_quem_nao_e_a_conta_de_servico_informa_o_motivo(client, world):
+    response = check(client, [], headers=ADMIN)
+    assert response.status_code == 403
+    assert response.headers['x-error-reason'] == 'service_account_required'
+
+
 def test_a_rota_fica_fora_da_exigencia_de_super_administrador(world, monkeypatch):
     import ee
 

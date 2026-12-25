@@ -20,6 +20,8 @@ from app.v2.gateway import principal
 MAX_ITEMS = 200
 CONCURRENCY = 16
 RETRY_AFTER_SECONDS = 30
+# A entrada da V2 recusa com o mesmo status quem não é administrador; o motivo separa os casos.
+NOT_SERVICE_ACCOUNT = "service_account_required"
 
 router = APIRouter()
 
@@ -40,7 +42,8 @@ def require_service(request: Request) -> None:
     if identity is None:
         raise HTTPException(404)
     if not identity.service:
-        raise HTTPException(403, "Operação restrita à conta de serviço")
+        raise HTTPException(403, "Operação restrita à conta de serviço",
+                            headers={"X-Error-Reason": NOT_SERVICE_ACCOUNT})
 
 
 async def _expiry(image: CachedImage, bdc_slots: asyncio.Semaphore) -> float | None:
