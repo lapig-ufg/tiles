@@ -202,11 +202,13 @@ número de SAs com cota disponível.
    ```
 3. Hot-reload do pool — sem necessidade de redeploy:
    ```bash
-   curl -X POST http://localhost:8080/admin/gee-pool/refresh
+   curl -K ~/.tiles-admin -X POST http://localhost:8080/admin/gee/reload
    ```
+   A rota exige uma conta `super-admin` do serviço; `~/.tiles-admin` guarda
+   `user = "usuario:senha"` e deve ter permissão 600.
 4. Verificar que a nova SA foi descoberta:
    ```bash
-   curl http://localhost:8080/admin/gee-pool/metrics
+   curl -K ~/.tiles-admin http://localhost:8080/admin/gee/pool
    ```
 5. Acompanhar `gee_sa_http_429_total` por SA: distribuição deve ficar
    mais equilibrada à medida que o pool absorve a carga.

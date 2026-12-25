@@ -124,6 +124,14 @@ docker stack deploy -c prod.compose.yml -c prod.tvi.compose.yml prod_tiles --wit
 
 Uma implantação posterior sem o segundo arquivo retira o segredo dos workers.
 
+O envio ao `main` também implanta: `.github/workflows/prod.yml` publica a imagem, e o `zelador` reaplica no servidor um único arquivo, o `prod.compose.yml`. Para que essa rotina mantenha o segredo, colocar no lugar dele a junção dos dois:
+
+```bash
+S3_ACCESS_KEY='${S3_ACCESS_KEY:?}' S3_SECRET_KEY='${S3_SECRET_KEY:?}' FLOWER_BASIC_AUTH='${FLOWER_BASIC_AUTH:?}' docker stack config -c prod.compose.yml -c prod.tvi.compose.yml > prod.servidor.yml
+```
+
+No arquivo gerado, as três credenciais ficam só por referência, e a implantação é recusada quando uma delas falta no ambiente do executor. As demais variáveis são gravadas com o valor que tiverem nesse momento: defini-las antes de gerar o arquivo.
+
 Para que a `tvi-api` não apresente ao tiles a mesma conta de serviço com que administra usuários no Keycloak, ela pode usar um client próprio (`tvi-api-tiles`, só com a audiência `imagery-v2-api`): acrescente-o a `TILES_V2_CLIENTS` e a `TILES_V2_SERVICE_CLIENTS` e, depois de configurá-lo na `tvi-api`, retire `tvi-api` das duas listas.
 
 A entrada reconhece a conta de serviço pelo `preferred_username` (`service-account-<client>`), do escopo `profile`; na falta dele, pelo `client_id` que o Keycloak grava nos tokens de `client_credentials`. O client precisa emitir um dos dois; caso contrário, os `POST` de serviço respondem 403 e todas as chamadas da plataforma dividem a cota de uma única pessoa.

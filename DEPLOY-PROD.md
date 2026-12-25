@@ -8,6 +8,11 @@
 > `docker stack deploy`. Para rebalanceamento de load balancer e remoção de
 > sticky session, consulte
 > [`docs/RUNBOOK_LB_REBALANCING.md`](docs/RUNBOOK_LB_REBALANCING.md).
+>
+> O envio ao `main` dispara `.github/workflows/prod.yml`, que publica a imagem e
+> reaplica a stack com o arquivo guardado no servidor. Atualizar esse arquivo e as
+> variáveis do executor antes do envio; o [`README.md`](README.md), na seção da
+> API V2, mostra como gerá-lo.
 
 ## Pré-requisitos
 
@@ -60,15 +65,19 @@ docker compose up -d --force-recreate
 
 ### 6. Validação pós-deploy
 
+As rotas `/admin/gee` exigem uma conta `super-admin` do serviço. Para a senha não
+aparecer na linha de comando, guardar `user = "usuario:senha"` em um arquivo com
+permissão 600 (`~/.tiles-admin`, nos exemplos) e informá-lo com `-K`.
+
 ```bash
 # Health check
 curl http://localhost:8083/health/light
 
 # Verificar pool de SAs
-curl http://localhost:8083/admin/gee/pool | python3 -m json.tool
+curl -K ~/.tiles-admin http://localhost:8083/admin/gee/pool | python3 -m json.tool
 
 # Verificar distribuição de workers
-curl http://localhost:8083/admin/gee/workers | python3 -m json.tool
+curl -K ~/.tiles-admin http://localhost:8083/admin/gee/workers | python3 -m json.tool
 
 # Verificar que todas as SAs têm workers atribuídos
 # e nenhuma está em cooldown
@@ -80,7 +89,7 @@ Acompanhar nos primeiros minutos:
 
 ```bash
 # Verificar se há erros 429 no pool
-watch -n 10 'curl -s http://localhost:8083/admin/gee/pool | python3 -c "
+watch -n 10 'curl -s -K ~/.tiles-admin http://localhost:8083/admin/gee/pool | python3 -c "
 import json,sys
 d=json.load(sys.stdin)
 a=d[\"accounts\"]
