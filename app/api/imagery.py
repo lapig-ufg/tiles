@@ -222,10 +222,13 @@ def landsat_catalog_expression(
     sort: str, max_cloud: int, limit: int, offset: int,
     concurrent: bool = False,
 ) -> ee.Dictionary | None:
-    """Cenas das coleções que a tabela de anos escolhe; `concurrent` soma o Landsat 8 e o 9 quando ela traz um deles."""
+    """Cenas das coleções que a tabela de anos escolhe.
+
+    `concurrent` é a busca de Explorar imagens: soma o Landsat 8 e o 9 quando a tabela traz um deles e recebe o
+    fim já somado de um dia, que em 1º de janeiro não pode escolher as coleções do ano seguinte.
+    """
     dt_start = datetime.strptime(start, "%Y-%m-%d")
-    # O fim não entra no filtro: em 1º de janeiro, o ano dele não tem cena a buscar.
-    dt_end = datetime.strptime(end, "%Y-%m-%d") - timedelta(days=1)
+    dt_end = datetime.strptime(end, "%Y-%m-%d") - timedelta(days=1 if concurrent else 0)
     collections = generate_landsat_list(dt_start.year, dt_end.year)
     unique_cols = {c for _, c in collections}
     if concurrent and unique_cols & CONCURRENT_LANDSAT:

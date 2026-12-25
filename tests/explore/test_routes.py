@@ -183,11 +183,13 @@ def test_o_ultimo_dia_pedido_entra_na_busca_de_cenas(world, monkeypatch, collect
     assert response.json()["query"]["end"] == end
 
 
-def test_o_ano_que_o_filtro_exclui_nao_escolhe_colecao_landsat(monkeypatch):
+@pytest.mark.parametrize("concurrent, expected", [(True, (2023, 2023)), (False, (2023, 2024))])
+def test_so_em_explorar_o_ano_que_o_filtro_exclui_deixa_de_escolher_colecao_landsat(monkeypatch, concurrent, expected):
     years = []
     monkeypatch.setattr(imagery, "generate_landsat_list", lambda first, last: years.append((first, last)) or [])
-    assert imagery.landsat_catalog_expression("region", "2023-01-01", "2024-01-01", "date_asc", 100, 1, 0) is None
-    assert years == [(2023, 2023)]
+    args = ("region", "2023-01-01", "2024-01-01", "date_asc", 100, 1, 0)
+    assert imagery.landsat_catalog_expression(*args, concurrent=concurrent) is None
+    assert years == [expected]
 
 
 def test_serie_sai_no_formato_das_series_atuais(world, monkeypatch):
