@@ -36,7 +36,8 @@ def mongo():
                         "db.createUser({user:'fixture',pwd:'synthetic',roles:['userAdminAnyDatabase']})"], check=True)
         yield container, port
     finally:
-        subprocess.run(["docker", "rm", "-f", container], check=True, stdout=subprocess.DEVNULL)
+        # A remoção forçada não leva os volumes anônimos da imagem, mesmo com --rm.
+        subprocess.run(["docker", "rm", "-fv", container], check=True, stdout=subprocess.DEVNULL)
 
 
 @pytest.fixture

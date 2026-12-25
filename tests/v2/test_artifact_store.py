@@ -119,7 +119,8 @@ def storage():
             )
         yield root, client("receiver"), client("legacy-reader"), url
     finally:
-        docker("rm", "-f", container)
+        # A remoção forçada não leva os volumes anônimos da imagem, mesmo com --rm.
+        docker("rm", "-fv", container)
 
 
 def png():
