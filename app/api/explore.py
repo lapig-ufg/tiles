@@ -9,6 +9,7 @@ import asyncio
 import datetime
 import math
 import traceback
+from functools import partial
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -121,6 +122,18 @@ class SeriesRequest(_Request):
     method: str | None = Field(None, max_length=20)
 
 
+def _exclusive_end(start: str, end: str) -> str:
+    """Fim a passar ao filtro de datas, que o exclui: quem explora conta o último dia no intervalo."""
+    try:
+        first, last = (datetime.datetime.strptime(day, "%Y-%m-%d").date() for day in (start, end))
+        following = (last + datetime.timedelta(days=1)).isoformat()
+    except (ValueError, OverflowError):
+        raise HTTPException(400, "Formato de data inválido. Use YYYY-MM-DD") from None
+    if not 0 <= (last - first).days <= imagery.MAX_DATE_RANGE_DAYS:
+        raise HTTPException(400, f"O intervalo vai de start a end, com até {imagery.MAX_DATE_RANGE_DAYS} dias")
+    return following
+
+
 def series_expressions(sensor: str, index: str, lon: float, lat: float, start: str, end: str):
     """Expressões do índice e da precipitação, as mesmas das rotas de séries."""
     return getattr(timeseries_expressions, f"{sensor}_{index}")(lon, lat, start, end)
@@ -146,15 +159,15 @@ async def create_map(body: MapRequest) -> dict:
 
 @router.post("/scenes")
 async def scenes(body: ScenesRequest) -> dict:
-    imagery._validate_date_range(body.start, body.end)
+    end = _exclusive_end(body.start, body.end)
     lat, lon = imagery._normalize_coord(body.lat), imagery._normalize_coord(body.lon)
     region = imagery._point_to_region(lat, lon, body.bufferMeters)
+    build = imagery.s2_catalog_expression
     if body.collection == "landsat":
         await images.load_catalog()
-    build = (imagery.s2_catalog_expression if body.collection == "s2_harmonized"
-             else imagery.landsat_catalog_expression)
+        build = partial(imagery.landsat_catalog_expression, concurrent=True)
     try:
-        expression = build(region, body.start, body.end, body.sort, body.maxCloud, body.limit, body.offset)
+        expression = build(region, body.start, end, body.sort, body.maxCloud, body.limit, body.offset)
     except ValueError:
         raise HTTPException(400, "Intervalo sem coleção disponível") from None
     raw = (await runner.run(owner.compute, expression, body.credential)

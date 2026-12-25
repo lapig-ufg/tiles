@@ -165,6 +165,24 @@ def test_serie_e_catalogo_usam_as_expressoes_das_rotas_publicas(monkeypatch):
     assert queried == [text(imagery.s2_catalog_expression(*args)), text(imagery.landsat_catalog_expression(*args))]
 
 
+@pytest.mark.parametrize("start, end, by_year, with_both", [
+    ("2023-01-01", "2024-01-01", {"LC08"}, {"LC08", "LC09"}),
+    ("2025-01-01", "2026-01-01", {"LC09"}, {"LC08", "LC09"}),
+    ("2012-01-01", "2013-01-01", {"LE07"}, {"LE07"}),
+])
+def test_landsat_8_e_9_saem_juntos_na_lista_de_quem_explora(start, end, by_year, with_both):
+    from app.api import imagery
+
+    region = imagery._point_to_region(-16.5, -49.5, 1000)
+    args = (region, start, end, "date_asc", 100, 50, 0)
+
+    def satellites(expression):
+        return {name for name in ("LT05", "LE07", "LC08", "LC09") if f"LANDSAT/{name}/" in text(expression)}
+
+    assert satellites(imagery.landsat_catalog_expression(*args)) == by_year
+    assert satellites(imagery.landsat_catalog_expression(*args, concurrent=True)) == with_both
+
+
 @pytest.fixture
 def catalogo_por_carregar(monkeypatch):
     """Processo novo, com faixas de ano gravadas pela administração diferentes da tabela fixa."""
@@ -208,6 +226,6 @@ def test_cenas_landsat_usam_as_faixas_da_administracao(catalogo_por_carregar, mo
     monkeypatch.setattr(explore.runner, "run", capture)
     body = explore.ScenesRequest(
         credential={"accessToken": "token", "projectId": "projeto"}, collection="landsat",
-        lat=-16.5, lon=-49.5, start="2023-01-01", end="2023-12-31")
+        lat=-16.5, lon=-49.5, start="2005-01-01", end="2005-12-31")
     asyncio.run(explore.scenes(body))
-    assert "LANDSAT/LC09" in queried[0] and "LANDSAT/LC08" not in queried[0]
+    assert "LANDSAT/LC08" in queried[0] and "LANDSAT/LT05" not in queried[0]

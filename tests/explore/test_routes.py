@@ -74,7 +74,7 @@ def world(monkeypatch):
     monkeypatch.setattr(imagery, "_point_to_region", lambda *args: "region")
     monkeypatch.setattr(explore, "series_expressions", lambda *args: ("indice", "chuva"))
     for name in ("s2_catalog_expression", "landsat_catalog_expression"):
-        monkeypatch.setattr(imagery, name, lambda *args: "catalogo")
+        monkeypatch.setattr(imagery, name, lambda *args, **options: "catalogo")
     return type("World", (), {"calls": calls, "answers": answers, "built": built})
 
 
@@ -146,12 +146,38 @@ def test_cenas_saem_no_formato_do_catalogo(world):
 
 
 @pytest.mark.parametrize("change", [
-    {"start": "2023-02-30"}, {"start": "2023-12-31"}, {"start": "2020-01-01"}, {"lat": 91},
+    {"start": "2023-02-30"}, {"start": "2024-01-01"}, {"start": "2020-01-01"}, {"lat": 91},
+    {"start": "9999-01-01", "end": "9999-12-31"}, {"end": "2024-06-25"},
     {"maxCloud": 101}, {"limit": 201}, {"offset": -1}, {"sort": "outra"}, {"bufferMeters": 1},
 ])
 def test_cenas_invalidas(world, change):
     assert post("scenes", {**SCENES, **change}).status_code == 400
     assert not world.calls
+
+
+@pytest.mark.parametrize("collection, options", [("s2_harmonized", {}), ("landsat", {"concurrent": True})])
+@pytest.mark.parametrize("start, end, excluded", [
+    ("2023-01-01", "2023-12-31", "2024-01-01"),
+    ("2023-07-10", "2023-07-10", "2023-07-11"),
+    ("2023-01-01", "2024-06-24", "2024-06-25"),
+])
+def test_o_ultimo_dia_pedido_entra_na_busca_de_cenas(world, monkeypatch, collection, options, start, end, excluded):
+    seen = []
+    for name in ("s2_catalog_expression", "landsat_catalog_expression"):
+        monkeypatch.setattr(imagery, name,
+                            lambda *args, **extra: seen.append((*args[1:3], extra)) or "catalogo")
+    world.answers.append(Response(200, {"result": {"total": 0, "items": []}}))
+    response = post("scenes", {**SCENES, "collection": collection, "start": start, "end": end})
+    assert response.status_code == 200, response.text
+    assert seen == [(start, excluded, options)]
+    assert response.json()["query"]["end"] == end
+
+
+def test_o_ano_que_o_filtro_exclui_nao_escolhe_colecao_landsat(monkeypatch):
+    years = []
+    monkeypatch.setattr(imagery, "generate_landsat_list", lambda first, last: years.append((first, last)) or [])
+    assert imagery.landsat_catalog_expression("region", "2023-01-01", "2024-01-01", "date_asc", 100, 1, 0) is None
+    assert years == [(2023, 2023)]
 
 
 def test_serie_sai_no_formato_das_series_atuais(world, monkeypatch):

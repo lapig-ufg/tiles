@@ -11,7 +11,7 @@ import io
 import math
 import re
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Dict, Literal, Optional
 
 import ee
@@ -60,6 +60,8 @@ S2_EXTRA_PROPS = ["SPACECRAFT_NAME", "MGRS_TILE"]
 
 LANDSAT_CLOUD_PROP = "CLOUD_COVER_LAND"
 LANDSAT_EXTRA_PROPS = ["SPACECRAFT_ID", "WRS_PATH", "WRS_ROW", "CLOUD_COVER", "CLOUD_COVER_LAND"]
+# Em operação ao mesmo tempo desde 2021; a tabela de anos fica com um só, como convém ao mosaico.
+CONCURRENT_LANDSAT = {"LANDSAT/LC08/C02/T1_L2", "LANDSAT/LC09/C02/T1_L2"}
 
 router = APIRouter()
 ee_executor = ThreadPoolExecutor(max_workers=settings.MAX_WORKERS_EE)
@@ -218,14 +220,19 @@ async def _list_landsat_catalog(
 def landsat_catalog_expression(
     region: ee.Geometry, start: str, end: str,
     sort: str, max_cloud: int, limit: int, offset: int,
+    concurrent: bool = False,
 ) -> ee.Dictionary | None:
+    """Cenas das coleções que a tabela de anos escolhe; `concurrent` soma o Landsat 8 e o 9 quando ela traz um deles."""
     dt_start = datetime.strptime(start, "%Y-%m-%d")
-    dt_end = datetime.strptime(end, "%Y-%m-%d")
+    # O fim não entra no filtro: em 1º de janeiro, o ano dele não tem cena a buscar.
+    dt_end = datetime.strptime(end, "%Y-%m-%d") - timedelta(days=1)
     collections = generate_landsat_list(dt_start.year, dt_end.year)
-    unique_cols = sorted(set(c for _, c in collections))
+    unique_cols = {c for _, c in collections}
+    if concurrent and unique_cols & CONCURRENT_LANDSAT:
+        unique_cols |= CONCURRENT_LANDSAT
 
     merged = None
-    for col_id in unique_cols:
+    for col_id in sorted(unique_cols):
         c = (
             ee.ImageCollection(col_id)
             .filterDate(start, end)
