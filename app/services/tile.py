@@ -73,6 +73,9 @@ def is_within_boundsbox(lat, lon, x, y, z):
 def tile2goehashBBOX(x_tile, y_tile, zoom):
     """Converts tile coordinates to latitude and longitude."""
     n = 2.0**zoom
+    # There is no tile outside the grid, and geohash.encode never returns for a huge longitude.
+    if not (0 <= x_tile < n and 0 <= y_tile < n):
+        raise ValueError("Tile fora dos limites")
     lon = x_tile / n * 360.0 - 180.0
     lat_rad = math.atan(math.sinh(math.pi * (1 - 2 * y_tile / n)))
     lat = math.degrees(lat_rad)

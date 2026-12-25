@@ -180,6 +180,11 @@ def _check_zoom(z: int):
         raise HTTPException(400, f"Zoom deve estar entre {MIN_ZOOM}-{MAX_ZOOM}")
 
 
+def _check_grid(x: int, y: int, z: int):
+    if not (0 <= x < 2 ** z and 0 <= y < 2 ** z):
+        raise HTTPException(400, "Bloco fora da grade do zoom")
+
+
 async def _check_capability(name: str, year: int, period: str, visparam: str):
     provider = get_capabilities_provider()
     capabilities = await provider.get_capabilities()
@@ -425,6 +430,7 @@ async def mosaic_request(layer: str, x: int, y: int, z: int, period: str | Perio
                          month: int, visparam: str, composite_mode: str = None) -> MosaicRequest:
     """Valida o pedido de mosaico e resolve as chaves em que a imagem dele é guardada."""
     _check_zoom(z)
+    _check_grid(x, y, z)
     await _check_capability(layer, year, period, visparam)
 
     dates   = _build_periods(period, year, month)
