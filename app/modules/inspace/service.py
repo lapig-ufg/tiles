@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import io
 import json
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
 
@@ -16,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.cache.cache import (
     PNG_TTL, PNG_TTL_HISTORICAL,
+    adelete_meta as delete_meta, aexpires_at as expires_at,
     aget_meta as get_meta, aget_png as get_png, aset_meta as set_meta, aset_png as set_png,
     atile_lock as tile_lock,
 )
@@ -26,7 +28,7 @@ from app.core.errors import REASON_UNAVAILABLE, tile_error_response
 from app.core.gee_admission import GoogleAdmissionError, call_gee
 from app.core.gee_pool import gee_retry
 from app.utils.http import EarthEngineRateLimitedError, http_get_bytes
-from app.v2.gateway import principal
+from app.v2.gateway import REFRESHED_HEADERS, principal, refresh_requested
 from app.visualization.validation import validate_landsat_request
 from app.visualization.vis_params_db import get_landsat_vis_params_async
 from app.visualization.vis_params_loader import get_landsat_collection
@@ -156,11 +158,17 @@ async def _within_deadline(work):
     raise TimeoutError
 
 
-async def _thumbnail(key, ttl, window, build) -> bytes | None:
-    """Miniatura do cache ou recém-gerada; ``None`` quando o período não tem imagem."""
+async def _thumbnail(key, ttl, window, build, *, refresh=False) -> tuple[bytes | None, bool]:
+    """Miniatura do cache ou recém-gerada, e se o refazer pedido foi cumprido.
+
+    A miniatura é ``None`` quando o período não tem imagem. No refazer, a guardada e os marcadores
+    não são lidos, e nada dela é apagado antes de haver o que ponha no lugar.
+    """
     absence, failure = f'{key}:absent', f'{key}:failed'
 
     async def cached():
+        if refresh:
+            return None, False
         data = await get_png(key)
         if data:
             return data, False
@@ -176,11 +184,11 @@ async def _thumbnail(key, ttl, window, build) -> bytes | None:
 
     data, absent = await cached()
     if data or absent:
-        return data
+        return data, False
     async with tile_lock(key) as should_generate:
         data, absent = await cached()
         if data or absent:
-            return data
+            return data, False
         if not should_generate:
             raise _Refused(tile_error_response(status_code=503, reason='cache_busy', retry_after=1))
         breaker = get_ee_circuit_breaker()
@@ -210,10 +218,23 @@ async def _thumbnail(key, ttl, window, build) -> bytes | None:
             raise await refuse(502, REASON_UNAVAILABLE) from exc
         await breaker.record_success()
         if await run_in_threadpool(_is_empty, data, window):
+            if refresh:
+                # A imagem guardada tem precedência sobre o marcador: registrar a ausência ao lado
+                # dela não teria efeito, e apagá-la deixaria a entrada sem imagem.
+                if await expires_at(key) is not None:
+                    logger.warning('Refazer sem imagem no período; a miniatura anterior foi mantida: {}', key)
+                    return None, False
+                await delete_meta(failure)
             await set_meta(absence, {'date': datetime.now(timezone.utc).isoformat()}, ttl=ABSENCE_TTL)
-            return None
-        await set_png(key, data, ttl=ttl, background=False)
-        return data
+            return None, refresh
+        outcome = await set_png(key, data, ttl=ttl, background=False)
+        refreshed = refresh and outcome == 'persisted'
+        if refreshed:
+            await delete_meta(absence)
+            await delete_meta(failure)
+        if refresh:
+            logger.info('Miniatura refeita: {} outcome={}', key, outcome)
+        return data, refreshed
 
 
 async def _record_failure(breaker):
@@ -223,35 +244,61 @@ async def _record_failure(breaker):
         logger.exception('Falha ao registrar evento no CB')
 
 
+@dataclass(frozen=True)
+class PointRequest:
+    key: str | None  # ``None``: a peça fica fora da janela e nada é guardado.
+    ttl: int
+    window: Window
+    subject: dict
+    vis: object
+
+
+async def point_request(*, layer, x, y, z, lon, lat, half_window, visparam,
+                        composite=None, period=None, year=None, month=None, image_id=None) -> PointRequest:
+    """Valida o pedido por ponto e resolve a chave da miniatura que o atende."""
+    from app.api import imagery, layers
+    if lon is None or lat is None or half_window is None:
+        raise HTTPException(400, 'lon, lat e half_window são obrigatórios')
+    if image_id is None:
+        layers._check_zoom(z)
+        subject, vis, ttl = await _period(layer, period, year, month, visparam, composite)
+    else:
+        imagery._validate_layer(layer)
+        imagery._check_zoom(z)
+        subject, vis, ttl = await _scene(layer, image_id, visparam)
+    window = Window.around(lon, lat, half_window, render.NATIVE_SCALE[layer])
+    key = (_cache_key(layer, window, lon, lat, half_window, subject, vis)
+           if window.intersects(x, y, z) else None)
+    return PointRequest(key, ttl, window, subject, vis)
+
+
 async def tile_response(request, *, layer, x, y, z, lon, lat, half_window, visparam,
                         composite=None, period=None, year=None, month=None, image_id=None) -> Response:
-    from app.api import imagery, layers
-    if principal(request) is None:
+    from app.api import layers
+    identity = principal(request)
+    if identity is None:
         raise HTTPException(404)
+    refresh = getattr(identity, 'service', False) and refresh_requested(request)
     try:
-        if lon is None or lat is None or half_window is None:
-            raise HTTPException(400, 'lon, lat e half_window são obrigatórios')
-        if image_id is None:
-            layers._check_zoom(z)
-            subject, vis, ttl = await _period(layer, period, year, month, visparam, composite)
-        else:
-            imagery._validate_layer(layer)
-            imagery._check_zoom(z)
-            subject, vis, ttl = await _scene(layer, image_id, visparam)
-        window = Window.around(lon, lat, half_window, render.NATIVE_SCALE[layer])
-        if not window.intersects(x, y, z):
+        point = await point_request(
+            layer=layer, x=x, y=y, z=z, lon=lon, lat=lat, half_window=half_window, visparam=visparam,
+            composite=composite, period=period, year=year, month=month, image_id=image_id)
+        if point.key is None:
             return _response(_transparent(), 'outside_window')
-        key = _cache_key(layer, window, lon, lat, half_window, subject, vis)
 
         async def build():
             return await layers._run_ee_builder(
-                _thumbnail_url, layer, window, lon, lat, half_window, vis,
-                subject.get('dates'), subject.get('composite'), image_id)
+                _thumbnail_url, layer, point.window, lon, lat, half_window, point.vis,
+                point.subject.get('dates'), point.subject.get('composite'), image_id)
 
-        data = await _thumbnail(key, ttl, window, build)
+        data, refreshed = await _thumbnail(point.key, point.ttl, point.window, build, refresh=refresh)
         if data is None:
-            return _response(_transparent(), 'no_data')
-        return _response(await run_in_threadpool(_piece, data, window, x, y, z))
+            response = _response(_transparent(), 'no_data')
+        else:
+            response = _response(await run_in_threadpool(_piece, data, point.window, x, y, z))
+        if refreshed:
+            response.headers.update(REFRESHED_HEADERS)
+        return response
     except _Refused as refusal:
         return refusal.response
     except (GoogleAdmissionError, TileLockUnavailable, HTTPException) as exc:

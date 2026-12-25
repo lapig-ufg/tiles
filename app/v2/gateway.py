@@ -29,9 +29,11 @@ READ = {
         r"|bdc/selection-jobs/[^/]+"
     ),
 }
-# Enfileiram trabalho na origem. A tvi-api confere a participação na campanha antes de pedir, o que
-# um usuário com o próprio token contornaria se pudesse chamar daqui.
-SERVICE = {"POST": re.compile(r"layers/stac/(series|tile)/context|bdc/selection-jobs")}
+# Reservadas à tvi-api. As que enfileiram trabalho na origem dependem de ela conferir antes a
+# participação na campanha, o que um usuário com o próprio token contornaria chamando daqui; a de
+# presença consulta o cache em lote para ela.
+SERVICE = {"POST": re.compile(r"layers/stac/(series|tile)/context|bdc/selection-jobs|cache/presence")}
+REFRESHED_HEADERS = {"X-Tile-Refreshed": "1"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +72,12 @@ class GatewayConfig:
 def principal(request) -> Principal | None:
     """Identidade validada pela entrada da V2; ausente nas chamadas da V1."""
     return request.scope.get("state", {}).get("principal")
+
+
+def refresh_requested(request) -> bool:
+    """Pedido de gerar de novo a imagem guardada, aceito só da conta de serviço."""
+    return (bool(getattr(principal(request), "service", False))
+            and request.headers.get("x-tile-refresh") == "1")
 
 
 def _target(path: str) -> str:

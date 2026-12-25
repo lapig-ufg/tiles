@@ -113,15 +113,19 @@ class SyncTileCache:
         return sync_tile_lock(self.redis, key, wait_timeout=self.lock_wait)
 
     def has_png(self, key):
+        return self.png_expiry(key) is not None
+
+    def png_expiry(self, key):
+        """Validade da imagem guardada, sem baixá-la; ``None`` quando não há imagem utilizável."""
         index = self.redis.hgetall('tile:' + key)
         index_expiry = _expiry(index.get(b'expires_at'))
         if b'expires_at' in index and (index_expiry is None or index_expiry <= time.time()):
-            return False
+            return None
         try:
             obj = self.s3.head_object(Bucket=self.bucket, Key=_s3_key(key))
         except ClientError as exc:
             if exc.response.get('Error', {}).get('Code') in {'NoSuchKey', 'NotFound', '404'}:
-                return False
+                return None
             raise
         metadata = obj.get('Metadata', {})
         expiry = _expiry(metadata.get('expires_at'))
@@ -131,10 +135,11 @@ class SyncTileCache:
                 expiry = time.time() + remaining / 1000
         if index_expiry and expiry:
             expiry = min(index_expiry, expiry)
-        return bool(
+        usable = (
             expiry and expiry > time.time() and obj.get('ContentType') in {'image/png', 'image/jpeg'}
             and 0 < int(obj.get('ContentLength', 0)) <= self.max_tile_bytes
         )
+        return expiry if usable else None
 
     def set_png(self, key, data, ttl, *, lease):
         if not math.isfinite(ttl) or ttl <= 0:

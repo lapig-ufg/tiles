@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import io
 import json
@@ -62,6 +63,13 @@ class BdcService:
     def __init__(self, root, *, background=False):
         self.root = Path(root)
         self.background = background
+        self.retry_token = None
+
+    def refreshing(self, token):
+        """Cópia que volta à origem onde há erro gravado ou tentativa sem resposta."""
+        clone = copy.copy(self)
+        clone.retry_token = token
+        return clone
 
     @contextmanager
     def remote(self, *, retry_token=None):
@@ -79,7 +87,7 @@ class BdcService:
                     yield check
             transport = Transport(self.root / "http", metadata_ttl=3600, origin_admission=origin_admission,
                                   origin_resumed=lambda timestamp: coordinator().origin_resumed_since(timestamp),
-                                  retry_token=retry_token)
+                                  retry_token=retry_token or self.retry_token)
             resources.callback(transport.session.close)
             yield transport
 
@@ -232,7 +240,8 @@ class BdcService:
         _refresh=False,
     ):
         if _offline_lookup:
-            cached = self.read_cached_tile(collection_id, item_id, z, x, y, profile_id, format_, quality, background)
+            cached = None if _refresh else self.read_cached_tile(
+                collection_id, item_id, z, x, y, profile_id, format_, quality, background)
             if cached is not None:
                 return cached
             if format_ == 'png':

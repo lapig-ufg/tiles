@@ -35,6 +35,7 @@ from app.core.gee_pool import gee_retry
 from app.utils.ee_compute import compute_value
 from app.utils.ee_tile_fetch import fetch_tile_with_rotation
 from app.utils.http import EarthEngineRateLimitedError
+from app.v2.gateway import REFRESHED_HEADERS, refresh_requested
 from app.visualization.vis_params_db import get_landsat_vis_params_async
 from app.visualization.vis_params_loader import get_visparams, generate_landsat_list
 
@@ -141,6 +142,20 @@ def _tile_cache_key(layer: str, image_id: str, visparam: str, x: int, y: int, z:
 def _tile_meta_key(layer: str, image_id: str, visparam: str) -> str:
     safe_id = _sanitize_image_id(image_id)
     return f"img_meta:{layer}:{safe_id}:{visparam}"
+
+
+def scene_request(layer: str, image_id: str, visparam: str | None,
+                  x: int, y: int, z: int) -> tuple[str, str]:
+    """Valida o pedido de cena e resolve a visualização efetiva e a chave da imagem."""
+    _validate_layer(layer)
+    _check_zoom(z)
+    _validate_image_id(layer, image_id)
+
+    # Default visparam por layer
+    if visparam is None:
+        visparam = "tvi-red" if layer == "s2_harmonized" else "landsat-tvi-false"
+
+    return visparam, _tile_cache_key(layer, image_id, visparam, x, y, z)
 
 
 # --------------------------------------------------------------------------- #
@@ -426,19 +441,13 @@ async def image_tile(
         from app.modules.inspace.service import tile_response
         return await tile_response(request, layer=layer, x=x, y=y, z=z, lon=lon, lat=lat,
                                    half_window=half_window, visparam=visparam, image_id=imageId)
-    _validate_layer(layer)
-    _check_zoom(z)
-    _validate_image_id(layer, imageId)
-
-    # Default visparam por layer
-    if visparam is None:
-        visparam = "tvi-red" if layer == "s2_harmonized" else "landsat-tvi-false"
+    visparam, tile_key = scene_request(layer, imageId, visparam, x, y, z)
+    refresh = refresh_requested(request)
 
     logger.info(f"Image tile request: layer={layer} imageId={imageId} visparam={visparam} x={x} y={y} z={z}")
 
     # 1 ▸ PNG já cacheado?
-    tile_key = _tile_cache_key(layer, imageId, visparam, x, y, z)
-    png_bytes = await get_png(tile_key)
+    png_bytes = None if refresh else await get_png(tile_key)
     if png_bytes:
         observe_cache_hit(layer="imagery", type_="png_hit")
         return StreamingResponse(
@@ -447,7 +456,7 @@ async def image_tile(
             headers={"X-Cache": "HIT", "X-Image-Id": imageId},
         )
 
-    observe_cache_hit(layer="imagery", type_="png_miss")
+    observe_cache_hit(layer="imagery", type_="png_refresh" if refresh else "png_miss")
 
     # 2 ▸ Lock distribuído: evita que dois workers gerem o mesmo tile
     async with tile_lock(tile_key) as should_generate:
@@ -463,7 +472,7 @@ async def image_tile(
 
         # 3 ▸ URL EE: meta cache + TTL
         meta_key = _tile_meta_key(layer, imageId, visparam)
-        meta = await get_meta(meta_key)
+        meta = None if refresh else await get_meta(meta_key)
         expired = (
             meta is None
             or (datetime.now() - datetime.fromisoformat(meta["date"])).total_seconds() / 3600
@@ -504,11 +513,17 @@ async def image_tile(
                 x=x, y=y, z=z,
                 layer="imagery",
             )
-            await set_png(tile_key, png_bytes, background=True)
+            # O refazer só se declara feito depois de a gravação ser confirmada.
+            outcome = await set_png(tile_key, png_bytes, background=not refresh)
+            headers = {"X-Cache": "MISS", "X-Image-Id": imageId}
+            if refresh:
+                logger.info(f"Tile refresh: {tile_key} outcome={outcome}")
+                if outcome == "persisted":
+                    headers.update(REFRESHED_HEADERS)
             return StreamingResponse(
                 io.BytesIO(png_bytes),
                 media_type="image/png",
-                headers={"X-Cache": "MISS", "X-Image-Id": imageId},
+                headers=headers,
             )
         except EarthEngineRateLimitedError as exc:
             logger.warning(

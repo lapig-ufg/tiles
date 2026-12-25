@@ -116,6 +116,12 @@ class Storage:
         return {'Body': Body(value['Body']), 'Metadata': value.get('Metadata', {}),
                 'ContentLength': len(value['Body'])}
 
+    async def head_object(self, **kwargs):
+        value = self.objects.get(kwargs['Key'])
+        if value is None:
+            raise ClientError({'Error': {'Code': '404'}}, 'HeadObject')
+        return {'Metadata': value.get('Metadata', {}), 'ContentLength': len(value['Body'])}
+
 
 @pytest.fixture
 def cache_env(monkeypatch):
@@ -713,3 +719,110 @@ def test_entrada_maior_que_a_cota_das_grandes_fica_so_no_armazenamento(cache_env
     cache._update_local_cache('pequena', b'p' * 1000)
     cache._update_local_cache('enorme', b'e' * (2 * 1024 * 1024))
     assert list(cache.local_cache) == ['pequena'] and cache.local_cache_bytes == 1000
+
+
+@pytest.mark.asyncio
+async def test_leitura_de_metadado_nao_renova_a_validade(cache_env):
+    cache, _, _, now = cache_env
+    await cache.set_meta('inspace/x.png:failed', {'status': 502}, ttl=15)
+    now.value += 10
+    assert await cache.get_meta('inspace/x.png:failed') == {'status': 502}
+    now.value += 10
+    assert await cache.get_meta('inspace/x.png:failed') is None
+
+
+@pytest.mark.asyncio
+async def test_set_png_informa_o_desfecho_da_gravacao(cache_env, monkeypatch):
+    cache, store, storage, now = cache_env
+    assert await cache.set_png('tile', b'png') == 'persisted'
+    assert await cache.set_png('tile', b'png', ttl=0) == 'expired'
+    assert await cache.set_png('grande', b'x' * (cache.MAX_TILE_BYTES + 1)) == 'rejected'
+    storage.release.clear()
+    assert await cache.set_png('fila', b'png', background=True) == 'admitted'
+    assert await cache.set_png('fila', b'png', background=True) == 'deduplicated'
+    storage.release.set()
+    await asyncio.gather(*cache._bg_tasks)
+    storage.failure = True
+    assert await cache.set_png('tile', b'png') == 'failed'
+    storage.failure = False
+
+    async def index_failure(*args, **kwargs):
+        raise OSError('índice indisponível')
+
+    monkeypatch.setattr(store, 'hset', index_failure)
+    assert await cache.set_png('tile', b'png') == 'persisted_unindexed'
+    await cache.close()
+    assert await cache.set_png('tile', b'png') == 'closed'
+
+
+@pytest.mark.asyncio
+async def test_validade_consultada_sem_baixar_nem_escrever(cache_env):
+    cache, store, storage, now = cache_env
+    await cache.set_png('tile', b'png', ttl=3600)
+    cache.local_cache.clear()
+    index, deadlines = dict(store.hashes), dict(store.deadlines)
+    assert await cache.expires_at('tile') == now.value + 3600
+    storage.objects[cache._generate_s3_key('tile')]['Metadata'] = {'expires_at': str(now.value + 60)}
+    assert await cache.expires_at('tile') == now.value + 60
+    assert (store.hashes, store.deadlines) == (index, deadlines)
+    assert storage.get_count == 0 and not cache.local_cache
+    await store.delete('tile:tile')
+    assert await cache.expires_at('tile') == now.value + 60
+    assert not store.hashes
+
+
+@pytest.mark.asyncio
+async def test_validade_de_entrada_vencida_ou_sem_objeto_e_nula(cache_env):
+    cache, store, storage, now = cache_env
+    assert await cache.expires_at('inexistente') is None
+    await cache.set_png('orfa', b'png', ttl=3600)
+    del storage.objects[cache._generate_s3_key('orfa')]
+    assert await cache.expires_at('orfa') is None
+    await cache.set_png('curta', b'png', ttl=2)
+    await cache.set_png('objeto', b'png', ttl=3600)
+    storage.objects[cache._generate_s3_key('objeto')]['Metadata'] = {'expires_at': str(now.value - 1)}
+    storage.objects[cache._generate_s3_key('legado')] = {'Body': b'png'}
+    now.value += 3
+    assert await cache.expires_at('curta') is None
+    assert await cache.expires_at('objeto') is None
+    assert await cache.expires_at('legado') is None
+
+
+@pytest.mark.asyncio
+async def test_falha_do_armazenamento_nao_vira_ausencia(cache_env, monkeypatch):
+    cache, store, storage, now = cache_env
+    await cache.set_png('tile', b'png', ttl=3600)
+
+    async def denied(**kwargs):
+        raise ClientError({'Error': {'Code': 'InternalError'}}, 'HeadObject')
+
+    monkeypatch.setattr(storage, 'head_object', denied)
+    with pytest.raises(ClientError):
+        await cache.expires_at('tile')
+
+    async def unavailable(*args):
+        raise OSError('índice indisponível')
+
+    monkeypatch.setattr(store, 'hgetall', unavailable)
+    with pytest.raises(OSError):
+        await cache.expires_at('tile')
+    await cache.close()
+    with pytest.raises(RuntimeError):
+        await cache.expires_at('tile')
+
+
+@pytest.mark.asyncio
+async def test_leitura_durante_a_regravacao_recebe_imagem_inteira(cache_env):
+    cache, store, storage, now = cache_env
+    assert await cache.set_png('tile', b'imagem anterior') == 'persisted'
+    storage.release.clear()
+    storage.started.clear()
+    writer = asyncio.create_task(cache.set_png('tile', b'imagem nova'))
+    await storage.started.wait()
+    assert await cache.get_png('tile') == b'imagem anterior'
+    storage.release.set()
+    assert await writer == 'persisted'
+    assert await cache.get_png('tile') == b'imagem nova'
+    storage.failure = True
+    assert await cache.set_png('tile', b'imagem perdida') == 'failed'
+    assert await cache.get_png('tile') == b'imagem nova'

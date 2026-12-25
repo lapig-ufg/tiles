@@ -57,6 +57,12 @@ def _read(cache, key):
     return stored
 
 
+def read_expiry(key):
+    """Validade da imagem compartilhada, sem baixá-la; a falha de leitura é propagada."""
+    with read_pool.borrow(SyncTileCache) as cache:
+        return cache.png_expiry(key)
+
+
 def read_tile(collection, item, profile, z, x, y):
     key = tile_key(collection, item, profile, z, x, y)
     try:
@@ -75,6 +81,7 @@ def render_interactive(service, collection, item, profile, z, x, y, quality=90, 
     result = None
     rendering = False
     validated = False
+    vacant = False
 
     def generate():
         return service.render(collection, item, z, x, y, profile, 'png', quality, background,
@@ -83,6 +90,7 @@ def render_interactive(service, collection, item, profile, z, x, y, quality=90, 
     def unavailable(reason):
         data, stats = result
         logger.warning('Cache compartilhado BDC não publicado: %s', reason)
+        stats = {name: value for name, value in stats.items() if name != 'refreshed'}
         return data, dict(stats, shared_cache='UNAVAILABLE', shared_cache_reason=reason)
 
     try:
@@ -90,7 +98,8 @@ def render_interactive(service, collection, item, profile, z, x, y, quality=90, 
             with cache.tile_lock(key) as lease:
                 started = time.monotonic()
                 stored = _read(cache, key)
-                if stored is not None:
+                vacant = stored is None
+                if stored is not None and not refresh:
                     data, expires_at = stored
                     result = data, dict(cache='HIT', ms=(time.monotonic() - started) * 1000, ranges=0, bytes=0, key=key,
                                         expires_at=expires_at, shared_cache='HIT')
@@ -106,7 +115,8 @@ def render_interactive(service, collection, item, profile, z, x, y, quality=90, 
                 lease.ensure_owned()
                 if stored is None or stored[0] != data:
                     raise IOError('Persistência da imagem BDC não confirmada')
-                result = data, dict(stats, key=key, expires_at=stored[1], shared_cache='STORED')
+                result = data, dict(stats, key=key, expires_at=stored[1], shared_cache='STORED',
+                                    **(dict(refreshed=True) if refresh else {}))
                 return result
     except InvalidTileError as exc:
         if result is None:
@@ -116,7 +126,9 @@ def render_interactive(service, collection, item, profile, z, x, y, quality=90, 
             raise
         logger.warning('Imagem BDC não elegível para cache compartilhado: %s', reason)
         data, stats = result
-        return data, dict(stats, shared_cache='SKIPPED', shared_cache_reason=reason)
+        # A imagem sem pixels válidos não substitui a guardada; o refazer só está cumprido sem ela.
+        return data, dict(stats, shared_cache='SKIPPED', shared_cache_reason=reason,
+                          **(dict(refreshed=True) if refresh and vacant else {}))
     except TileLockUnavailable as exc:
         if result is None:
             raise OriginBusy('Coordenação de cache BDC indisponível') from exc

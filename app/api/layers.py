@@ -13,6 +13,7 @@ import json
 import io
 import math
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from functools import lru_cache
@@ -35,7 +36,7 @@ from app.cache.cache import (
     PNG_TTL, PNG_TTL_HISTORICAL,
 )
 from app.cache.errors import TileLockUnavailable
-from app.cache.keys import build_tile_cache_keys
+from app.cache.keys import TileCacheKeys, build_tile_cache_keys
 from app.cache.offline_absence import aget_absence
 from app.cache.sync_cache import InvalidTileError, validate_offline_image
 from app.caller import FairSlots, current_caller, submit
@@ -51,6 +52,7 @@ from app.utils.capabilities import get_capabilities_provider
 from app.core.gee_pool import gee_retry
 from app.utils.ee_tile_fetch import fetch_tile_with_rotation
 from app.utils.http import EarthEngineRateLimitedError
+from app.v2.gateway import REFRESHED_HEADERS, refresh_requested
 from app.visualization.validation import validate_landsat_request
 from app.visualization.indices import resolve_visualization
 from app.visualization.vis_params_db import get_landsat_vis_params_async
@@ -67,6 +69,8 @@ class Period(str, Enum):
     MONTH = "MONTH"
 
 MIN_ZOOM, MAX_ZOOM = 6, 18                     # Permitir zoom de 6 a 18
+# Padrões das rotas quando o pedido omite o ano ou o mês; a conferência de presença usa os mesmos.
+DEFAULT_YEAR, DEFAULT_MONTH = datetime.now().year, datetime.now().month
 
 router = APIRouter()
 
@@ -402,14 +406,24 @@ def _absence_response():
     })
 
 
-async def _serve_tile(layer: str,
-                      x: int, y: int, z: int,
-                      period: str | Period,
-                      year: int,
-                      month: int,
-                      visparam: str,
-                      builder_sync,
-                      composite_mode: str = None):
+def landsat_composite(year: int, visparam: str, composite_mode: str | None):
+    """Composição que o mosaico Landsat usa e a recusa do pedido, quando houver."""
+    # A mediana só existe na miniatura por ponto; nos demais métodos a recusa vem da validação.
+    composite_mode = composite_mode or "BEST_IMAGE"
+    return composite_mode, validate_landsat_request(year, visparam, composite_mode)
+
+
+@dataclass(frozen=True)
+class MosaicRequest:
+    dates: Dict[str, str]
+    vis: Dict[str, Any]
+    bbox: Dict[str, float]
+    keys: TileCacheKeys
+
+
+async def mosaic_request(layer: str, x: int, y: int, z: int, period: str | Period, year: int,
+                         month: int, visparam: str, composite_mode: str = None) -> MosaicRequest:
+    """Valida o pedido de mosaico e resolve as chaves em que a imagem dele é guardada."""
     _check_zoom(z)
     await _check_capability(layer, year, period, visparam)
 
@@ -417,11 +431,24 @@ async def _serve_tile(layer: str,
     vis     = await _vis_param(visparam)
 
     geohash, bbox = tile2goehashBBOX(x, y, z)
-    cache_keys = build_tile_cache_keys(
+    return MosaicRequest(dates, vis, bbox, build_tile_cache_keys(
         layer=layer, period=period, year=year, month=month,
         visparam=visparam, geohash=geohash, z=z, x=x, y=y,
         composite_mode=composite_mode,
-    )
+    ))
+
+
+async def _serve_tile(layer: str,
+                      x: int, y: int, z: int,
+                      period: str | Period,
+                      year: int,
+                      month: int,
+                      visparam: str,
+                      builder_sync,
+                      composite_mode: str = None,
+                      *, refresh: bool = False):
+    mosaic = await mosaic_request(layer, x, y, z, period, year, month, visparam, composite_mode)
+    dates, vis, bbox, cache_keys = mosaic.dates, mosaic.vis, mosaic.bbox, mosaic.keys
     path_cache, file_cache = cache_keys.path, cache_keys.png
 
     async def cached_png(*, validate=False):
@@ -456,28 +483,32 @@ async def _serve_tile(layer: str,
         return png_bytes, absence
 
     # 1 ▸ PNG já cacheado?
-    png_bytes, absence = await cached_tile()
-    if png_bytes:
-        observe_cache_hit(layer=layer, type_="png_hit")
-        return StreamingResponse(io.BytesIO(png_bytes), media_type="image/png")
-
-    if absence:
-        return _absence_response()
-
-    observe_cache_hit(layer=layer, type_="png_miss")
-
-    # 2 ▸ Lock distribuído: evita que dois workers gerem o mesmo tile
-    async with tile_lock(file_cache) as should_generate:
+    if not refresh:
         png_bytes, absence = await cached_tile()
         if png_bytes:
             observe_cache_hit(layer=layer, type_="png_hit")
             return StreamingResponse(io.BytesIO(png_bytes), media_type="image/png")
+
         if absence:
             return _absence_response()
+
+    observe_cache_hit(layer=layer, type_="png_refresh" if refresh else "png_miss")
+
+    # 2 ▸ Lock distribuído: evita que dois workers gerem o mesmo tile
+    async with tile_lock(file_cache) as should_generate:
+        if not refresh:
+            png_bytes, absence = await cached_tile()
+            if png_bytes:
+                observe_cache_hit(layer=layer, type_="png_hit")
+                return StreamingResponse(io.BytesIO(png_bytes), media_type="image/png")
+            if absence:
+                return _absence_response()
         if not should_generate:
             return tile_error_response(status_code=503, reason="cache_busy", retry_after=1)
 
         async def cached_url():
+            if refresh:
+                return None
             for key in (path_cache, *cache_keys.legacy_paths):
                 meta = await get_meta(key)
                 if not isinstance(meta, dict) or not isinstance(meta.get("url"), str) or not meta["url"]:
@@ -553,9 +584,14 @@ async def _serve_tile(layer: str,
             # cacheia por 1 ano. Ano corrente pode ainda receber novas passagens
             # de satélite, então mantém TTL curto de 30 dias.
             tile_ttl = PNG_TTL_HISTORICAL if year < datetime.utcnow().year else PNG_TTL
-            await set_png(file_cache, png_bytes, ttl=tile_ttl, background=False)
+            outcome = await set_png(file_cache, png_bytes, ttl=tile_ttl, background=False)
             logger.info(f"Tile cache persistence finished: {file_cache} (ttl={tile_ttl}s)")
-            return StreamingResponse(io.BytesIO(png_bytes), media_type="image/png")
+            if refresh:
+                logger.info(f"Tile refresh: {file_cache} outcome={outcome}")
+            return StreamingResponse(
+                io.BytesIO(png_bytes), media_type="image/png",
+                headers=REFRESHED_HEADERS if refresh and outcome == "persisted" else None,
+            )
         except EarthEngineRateLimitedError as exc:
             logger.warning(
                 f"tile_google_rate_limited layer={layer} action=return_503"
@@ -583,8 +619,8 @@ async def _serve_tile(layer: str,
 async def s2_harmonized(x: int, y: int, z: int,
                         request: Request,
                         period: Literal["WET", "DRY", "MONTH"] = "WET",
-                        year: int = datetime.now().year,
-                        month: int = datetime.now().month,
+                        year: int = DEFAULT_YEAR,
+                        month: int = DEFAULT_MONTH,
                         visparam: str = "tvi-red",
                         provider: Literal["stac", "inspace"] | None = None, campaign_id: str | None = None,
                         lon: float | None = Query(None, ge=-180, le=180),
@@ -602,7 +638,8 @@ async def s2_harmonized(x: int, y: int, z: int,
     try:
         return await _serve_tile("s2_harmonized", x, y, z,
                                  period, year, month,
-                                 visparam, _create_s2_layer_sync)
+                                 visparam, _create_s2_layer_sync,
+                                 refresh=refresh_requested(request))
     except HTTPException as exc:
         logger.error(f"Erro no tile s2_harmonized/{x}/{y}/{z}: {exc.detail}")
         return tile_error_response.from_exception(exc)
@@ -616,8 +653,8 @@ async def s2_harmonized(x: int, y: int, z: int,
 async def landsat(x: int, y: int, z: int,
                   request: Request,
                   period: str = "MONTH",
-                  year: int = datetime.now().year,
-                  month: int = datetime.now().month,
+                  year: int = DEFAULT_YEAR,
+                  month: int = DEFAULT_MONTH,
                   visparam: str = "landsat-tvi-false",
                   compositeMode: Literal["MOSAIC", "BEST_IMAGE", "MEDIAN"] | None = None,
                   provider: Literal["stac", "inspace"] | None = None, campaign_id: str | None = None,
@@ -629,13 +666,11 @@ async def landsat(x: int, y: int, z: int,
         return await tile_response(request, layer="landsat", x=x, y=y, z=z, lon=lon, lat=lat,
                                    half_window=half_window, period=period, year=year, month=month,
                                    visparam=visparam, composite=compositeMode)
-    # A mediana só existe na miniatura por ponto; nos demais métodos a recusa vem da validação abaixo.
-    compositeMode = compositeMode or "BEST_IMAGE"
+    compositeMode, err = landsat_composite(year, visparam, compositeMode)
     if provider == "stac" and compositeMode != "MEDIAN":
         from app.modules.stac.access import tile_response
         return await tile_response(request, campaign_id, layer='landsat', x=x, y=y, z=z, period=period,
                                    year=year, month=month, visparam=visparam, composite_mode=compositeMode)
-    err = validate_landsat_request(year, visparam, compositeMode)
     if err is not None:
         logger.info(
             f"Rejected landsat/{x}/{y}/{z} reason={err.reason} "
@@ -649,7 +684,8 @@ async def landsat(x: int, y: int, z: int,
         return await _serve_tile("landsat", x, y, z,
                                  period, year, month,
                                  visparam, builder,
-                                 compositeMode)
+                                 compositeMode,
+                                 refresh=refresh_requested(request))
     except HTTPException as exc:
         logger.error(f"Erro no tile landsat/{x}/{y}/{z}: {exc.detail}")
         return tile_error_response.from_exception(exc)

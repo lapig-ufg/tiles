@@ -308,3 +308,133 @@ def test_interactive_cache_setup_failure_does_not_generate_without_global_lock(s
     monkeypatch.setattr(state.service, 'detail', lambda *args: pytest.fail('Geração sem coordenação'))
     with pytest.raises(OriginBusy):
         state.service.render('landsat-2', 'scene', 6, 0, 0, 'rgb', 'png')
+
+
+TILE_URL = '/api/bdc/tiles/landsat-2/scene/6/0/0.png?profile=rgb'
+SERVICE_REFRESH = {'X-Test-Caller': 'service', 'X-Tile-Refresh': '1'}
+
+
+@pytest.fixture
+def api(state):
+    from app.modules.bdc.router import create_router
+    from app.v2.gateway import Principal
+    app = FastAPI()
+    app.include_router(create_router(state.service), prefix='/api/bdc')
+
+    @app.middleware('http')
+    async def gateway(request, call_next):
+        caller = request.headers.get('x-test-caller')
+        if caller:
+            request.scope.setdefault('state', {})['principal'] = Principal(
+                'tvi-api', caller, caller == 'admin', caller == 'service')
+        return await call_next(request)
+
+    with TestClient(app) as client:
+        yield client
+
+
+def shared(state):
+    return state.offline_tiles.read_tile('landsat-2', 'scene', 'rgb', 6, 0, 0)
+
+
+def test_refazer_sobrescreve_a_entrada_compartilhada(state, api):
+    previous = api.get(TILE_URL)
+    state.pixels[:] = [150, 60, 80, 255]
+    assert api.get(TILE_URL, headers={'X-Test-Caller': 'service'}).content == previous.content
+    response = api.get(TILE_URL, headers=SERVICE_REFRESH)
+    assert response.status_code == 200 and response.content != previous.content
+    assert response.headers['X-Tile-Refreshed'] == '1'
+    assert response.headers['X-Cache'] == 'MISS' and response.headers['X-Shared-Cache'] == 'STORED'
+    assert shared(state)[0] == response.content == api.get(TILE_URL).content
+    assert state.storage.uploads == 2
+
+
+@pytest.mark.parametrize('headers', [
+    {'X-Tile-Refresh': '1'}, {'X-Test-Caller': 'user', 'X-Tile-Refresh': '1'},
+    {'X-Test-Caller': 'admin', 'X-Tile-Refresh': '1'},
+])
+def test_cabecalho_de_refazer_e_ignorado_de_quem_nao_e_a_conta_de_servico(state, api, headers):
+    previous = api.get(TILE_URL)
+    state.pixels[:] = [150, 60, 80, 255]
+    response = api.get(TILE_URL, headers=headers)
+    assert response.content == previous.content and 'X-Tile-Refreshed' not in response.headers
+    assert state.storage.uploads == 1
+
+
+def test_refazer_com_resultado_em_branco_preserva_a_anterior(state, api):
+    previous = api.get(TILE_URL)
+    state.pixels[:] = 0
+    response = api.get(TILE_URL, headers=SERVICE_REFRESH)
+    assert response.status_code == 200 and response.headers['X-Shared-Cache'] == 'SKIPPED'
+    assert 'X-Tile-Refreshed' not in response.headers
+    assert shared(state)[0] == previous.content and state.storage.uploads == 1
+
+
+def test_refazer_em_branco_sem_entrada_anterior_esta_cumprido(state, api):
+    state.pixels[:] = 0
+    response = api.get(TILE_URL, headers=SERVICE_REFRESH)
+    assert response.headers['X-Shared-Cache'] == 'SKIPPED' and response.headers['X-Tile-Refreshed'] == '1'
+    assert shared(state) is None
+
+
+def test_refazer_com_falha_preserva_a_anterior(state, api, monkeypatch):
+    previous = api.get(TILE_URL)
+
+    def fail(*args):
+        raise RuntimeError('Falha na origem')
+
+    monkeypatch.setattr(state.service, 'render_pixels', fail)
+    response = api.get(TILE_URL, headers=SERVICE_REFRESH)
+    assert response.status_code == 502 and 'X-Tile-Refreshed' not in response.headers
+    assert shared(state)[0] == previous.content
+
+
+def test_refazer_sem_gravacao_confirmada_nao_se_declara_feito(state, api, monkeypatch):
+    previous = api.get(TILE_URL)
+
+    def fail(**kwargs):
+        raise IOError('Storage indisponível')
+
+    monkeypatch.setattr(state.storage, 'put_object', fail)
+    state.pixels[:] = [150, 60, 80, 255]
+    response = api.get(TILE_URL, headers=SERVICE_REFRESH)
+    assert response.status_code == 200 and response.headers['X-Shared-Cache'] == 'UNAVAILABLE'
+    assert 'X-Tile-Refreshed' not in response.headers
+    assert shared(state)[0] == previous.content
+
+
+def test_perda_da_trava_depois_de_gravar_nao_se_declara_feito(state, api, monkeypatch):
+    from app.cache.errors import TileLockUnavailable
+    original = state.cache.tile_lock
+
+    @contextmanager
+    def lost(key):
+        with original(key) as lease:
+            yield lease
+        raise TileLockUnavailable('Concessão de geração perdida')
+
+    monkeypatch.setattr(state.cache, 'tile_lock', lost)
+    response = api.get(TILE_URL, headers=SERVICE_REFRESH)
+    assert response.headers['X-Shared-Cache'] == 'UNAVAILABLE' and 'X-Tile-Refreshed' not in response.headers
+
+
+def test_refazer_nao_se_aplica_ao_jpeg(state, api):
+    url = TILE_URL.replace('.png', '.jpeg')
+    api.get(url)
+    response = api.get(url, headers=SERVICE_REFRESH)
+    assert response.headers['X-Cache'] == 'HIT' and 'X-Tile-Refreshed' not in response.headers
+
+
+def test_cada_refazer_volta_a_origem_com_uma_marca_nova(state, api, monkeypatch):
+    tokens = []
+    original = state.service.refreshing
+
+    def refreshing(token):
+        tokens.append(token)
+        return original(token)
+
+    monkeypatch.setattr(state.service, 'refreshing', refreshing)
+    api.get(TILE_URL)
+    for _ in range(2):
+        assert api.get(TILE_URL, headers=SERVICE_REFRESH).headers['X-Tile-Refreshed'] == '1'
+    assert len(set(tokens)) == 2 and state.service.retry_token is None

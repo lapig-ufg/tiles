@@ -45,12 +45,21 @@ class World:
         self.vis = {'bands': ['SR_B5', 'SR_B6', 'SR_B4'], 'min': [0.05] * 3, 'max': [0.6] * 3}
         self.breaker_open = False
         self.outcomes = []
+        self.persistence = 'persisted'
 
     async def get_png(self, key):
         return self.pngs.get(key)
 
     async def set_png(self, key, data, ttl=None, background=False):
-        self.pngs[key], self.ttls[key] = data, ttl
+        if self.persistence == 'persisted':
+            self.pngs[key], self.ttls[key] = data, ttl
+        return self.persistence
+
+    async def expires_at(self, key):
+        return 1.0 if key in self.pngs else None
+
+    async def delete_meta(self, key):
+        self.metas.pop(key, None)
 
     async def get_meta(self, key):
         return self.metas.get(key)
@@ -79,7 +88,7 @@ class World:
 @pytest.fixture
 def world(monkeypatch):
     world = World()
-    for name in ('get_png', 'set_png', 'get_meta', 'set_meta', 'tile_lock'):
+    for name in ('get_png', 'set_png', 'expires_at', 'get_meta', 'set_meta', 'delete_meta', 'tile_lock'):
         monkeypatch.setattr(service, name, getattr(world, name))
     monkeypatch.setattr(service, '_thumbnail_url', world.thumbnail_url)
     monkeypatch.setattr(service, 'http_get_bytes', world.download)
@@ -130,7 +139,8 @@ def client(world):
     async def gateway(request, call_next):
         # A entrada da V2 é quem identifica o usuário; a V1 chega sem identidade.
         if 'x-test-user' in request.headers:
-            request.scope.setdefault('state', {})['principal'] = SimpleNamespace(subject='ana')
+            request.scope.setdefault('state', {})['principal'] = SimpleNamespace(
+                subject='ana', service='x-test-service' in request.headers)
         return await call_next(request)
 
     return TestClient(app)
@@ -423,3 +433,87 @@ def test_miniatura_e_decodificada_fora_do_laco_de_eventos(client, world, monkeyp
 
     monkeypatch.setattr(service, '_is_empty', is_empty)
     assert get(client).status_code == 200 and threads == ['auxiliar']
+
+
+REFRESH = {**USER, 'X-Test-Service': '1', 'X-Tile-Refresh': '1'}
+
+
+def empty_thumbnail():
+    output = io.BytesIO()
+    Image.new('RGBA', (512, 512), (0, 0, 0, 0)).save(output, format='PNG')
+    return output.getvalue()
+
+
+def test_refazer_ignora_miniatura_e_marcadores(client, world):
+    get(client)
+    key, = world.pngs
+    world.metas[f'{key}:failed'] = {'status': 502, 'reason': 'ee_unavailable'}
+    world.metas[f'{key}:absent'] = {'date': 'antes'}
+    world.thumbnail = png(world.builds[0].window.size, (20, 90, 160, 255))
+    response = get(client, headers=REFRESH)
+    assert response.status_code == 200 and response.headers['x-tile-refreshed'] == '1'
+    assert len(world.builds) == 2 and world.pngs[key] == world.thumbnail
+    assert not world.metas
+
+
+def test_refazer_ignora_o_marcador_de_ausencia(client, world):
+    world.thumbnail = empty_thumbnail()
+    get(client)
+    world.thumbnail = None
+    response = get(client, headers=REFRESH)
+    assert response.headers['x-tile-refreshed'] == '1' and 'x-tile-status' not in response.headers
+    assert world.pngs and not world.metas
+
+
+def test_cabecalho_de_refazer_e_ignorado_de_quem_nao_e_a_conta_de_servico(client, world):
+    get(client)
+    response = get(client, headers={**USER, 'X-Tile-Refresh': '1'})
+    assert response.status_code == 200 and 'x-tile-refreshed' not in response.headers
+    assert len(world.builds) == 1
+
+
+def test_refazer_sem_imagem_nova_preserva_a_anterior(client, world):
+    get(client)
+    previous = dict(world.pngs)
+    world.thumbnail = empty_thumbnail()
+    response = get(client, headers=REFRESH)
+    assert response.headers['x-tile-status'] == 'no_data' and 'x-tile-refreshed' not in response.headers
+    assert world.pngs == previous and not world.metas
+    assert 'x-tile-status' not in get(client).headers
+
+
+def test_refazer_de_periodo_sem_imagem_registra_a_ausencia(client, world):
+    world.thumbnail = empty_thumbnail()
+    get(client)
+    marker, = world.metas
+    world.metas[marker.removesuffix(':absent') + ':failed'] = {'status': 502, 'reason': 'ee_unavailable'}
+    response = get(client, headers=REFRESH)
+    assert response.headers['x-tile-status'] == 'no_data' and response.headers['x-tile-refreshed'] == '1'
+    assert len(world.builds) == 2 and list(world.metas) == [marker] and world.ttls[marker] == service.ABSENCE_TTL
+
+
+def test_falha_ao_refazer_nao_afeta_quem_ja_tem_a_imagem(client, world):
+    original = get(client)
+    world.failure = service.ee.EEException('Computation timed out.')
+    response = get(client, headers=REFRESH)
+    assert response.status_code == 502 and 'x-tile-refreshed' not in response.headers
+    assert any(key.endswith(':failed') for key in world.metas)
+    later = get(client)
+    assert later.status_code == 200 and later.content == original.content
+
+
+def test_refazer_sem_gravacao_confirmada_nao_se_declara_feito(client, world):
+    world.thumbnail = empty_thumbnail()
+    get(client)
+    world.thumbnail = None
+    world.persistence = 'failed'
+    response = get(client, headers=REFRESH)
+    assert response.status_code == 200 and 'x-tile-refreshed' not in response.headers
+    assert any(key.endswith(':absent') for key in world.metas)
+
+
+def test_refazer_de_cena(client, world):
+    path = f'/api/imagery/landsat/{X}/{Y}/{ZOOM}'
+    get(client, path, imageId=SCENE)
+    response = get(client, path, headers=REFRESH, imageId=SCENE)
+    assert response.headers['x-tile-refreshed'] == '1' and len(world.builds) == 2

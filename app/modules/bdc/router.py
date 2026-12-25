@@ -3,10 +3,13 @@ import os
 import threading
 from pathlib import Path
 from typing import Literal
+from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+
+from app.v2.gateway import REFRESHED_HEADERS, refresh_requested
 
 from .admission import admission
 from .collection_policy import supports_criterion
@@ -143,17 +146,28 @@ def create_router(service=None):
         y: int,
         format_: Literal["png", "jpeg"],
         profile: str,
+        request: Request,
         quality: int = Query(90, ge=50, le=100),
         background: Literal["white", "black"] = "white",
     ):
-        data, stats = run(
-            lambda: service.render(
-                collection, item, z, x, y, profile, format_, quality, background
-            ),
-            lookup=lambda: service.read_cached_tile(
-                collection, item, z, x, y, profile, format_, quality, background
-            ),
-        )
+        # Só o PNG tem entrada compartilhada a sobrescrever.
+        if format_ == "png" and refresh_requested(request):
+            renderer = service.refreshing(uuid4().hex)
+            data, stats = run(
+                lambda: renderer.render(
+                    collection, item, z, x, y, profile, format_, quality, background,
+                    _refresh=True,
+                )
+            )
+        else:
+            data, stats = run(
+                lambda: service.render(
+                    collection, item, z, x, y, profile, format_, quality, background
+                ),
+                lookup=lambda: service.read_cached_tile(
+                    collection, item, z, x, y, profile, format_, quality, background
+                ),
+            )
         return Response(
             data,
             media_type="image/" + format_,
@@ -170,6 +184,7 @@ def create_router(service=None):
                 "X-NoData-Background": background
                 if format_ == "jpeg"
                 else "transparent",
+                **(REFRESHED_HEADERS if stats.get("refreshed") else {}),
             },
         )
 

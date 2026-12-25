@@ -26,7 +26,7 @@ def bearer(value):
 def build(provider):
     from fastapi import Depends
 
-    from app.api import tvi_profiles
+    from app.api import cache_presence, tvi_profiles
     from app.caller import current_caller
     from app.core.auth import SuperAdminRequired
     from app.modules.bdc.auth import verify_bdc_service
@@ -48,6 +48,7 @@ def build(provider):
         app.get("/internal/profiles", dependencies=[tvi_profiles.router.dependencies[0]])(echo)
         app.get("/admin/gee/pool")(echo)
         app.post("/api/bdc/selection-jobs", dependencies=[Depends(verify_bdc_service)])(echo)
+        app.include_router(cache_presence.router, prefix="/api/cache")
 
         @app.websocket("/api/cache/ws/monitor")
         async def monitor(ws):
@@ -197,3 +198,42 @@ def test_conta_de_servico_sem_o_escopo_profile_e_reconhecida(build, keys, claim)
 def test_identificacao_do_client_nao_amplia_quem_enfileira(build, keys, claims):
     headers = bearer(token(keys, **claims))
     assert build().post("/api/v2/bdc/selection-jobs", headers=headers).status_code == 403
+
+
+def test_conferencia_e_liberada_somente_a_conta_de_servico(build, keys):
+    client = build()
+
+    def presence(**claims):
+        return client.post("/api/v2/cache/presence", json={"items": []}, headers=bearer(token(keys, **claims)))
+
+    accepted = presence(azp="tvi-api", preferred_username="service-account-tvi-api")
+    assert accepted.status_code == 200 and accepted.json() == {"refresh": True, "items": []}
+    assert accepted.headers["cache-control"] == "private, no-store"
+    assert presence().status_code == 403
+    assert presence(azp="tvi-api", preferred_username="ana").status_code == 403
+    # O texto separa a recusa da rota, que alcança o administrador, da recusa da entrada da V2, a mesma
+    # que um serviço sem a conferência devolve.
+    admin = presence(**ADMIN)
+    assert admin.status_code == 403 and admin.json() == {"detail": "Operação restrita à conta de serviço"}
+    assert presence().json() == {"detail": "Operação restrita à administração"}
+    assert client.post("/api/cache/presence", json={"items": []}).status_code == 404
+
+
+@pytest.mark.parametrize("services, status", [("tvi-api", 422), ("outro-client", 403)])
+def test_selecao_bdc_com_corpo_vazio_distingue_o_papel_de_servico(provider, keys, services, status):
+    """É com essa chamada que a tvi-api separa o serviço sem a conferência da conta sem o papel."""
+    from app.modules.bdc.selection_jobs import create_selection_router
+    from app.v2.gateway import GatewayConfig, KeycloakGateway
+
+    def untouched(*args):
+        pytest.fail("O corpo vazio não pode enfileirar trabalho")
+
+    app = FastAPI()
+    app.include_router(create_selection_router(store_factory=untouched, enqueue=untouched), prefix="/api/bdc")
+    app.add_middleware(
+        KeycloakGateway, config=GatewayConfig.from_env({"TILES_V2_SERVICE_CLIENTS": services}),
+        transport=httpx.MockTransport(provider.respond), monotonic=lambda: provider.now,
+    )
+    headers = bearer(token(keys, azp="tvi-api", preferred_username="service-account-tvi-api"))
+    response = TestClient(app).post("/api/v2/bdc/selection-jobs", json={}, headers=headers)
+    assert response.status_code == status

@@ -397,29 +397,72 @@ class HybridTileCache:
             if body is not None:
                 body.close()
 
+    async def expires_at(self, key: str) -> Optional[float]:
+        """Validade do PNG que ``get_png`` entregaria do armazenamento, ou ``None``.
+
+        Só lê: não baixa o objeto, não recupera índice nem toca o cache local. A falha de leitura é
+        propagada, porque não comprova que a imagem esteja ausente.
+        """
+        if self._closed:
+            raise RuntimeError("Cache encerrado")
+        async with asyncio.timeout(self.IO_TIMEOUT):
+            async with self._get_redis() as r:
+                meta = await r.hgetall(f"tile:{key}")
+                remaining_ms = (await r.pttl(f"tile:{key}")
+                                if meta and b'expires_at' not in meta else 0)
+        indexed = bool(meta.get(b's3_key'))
+        expiry = self._expires_at(meta.get(b'expires_at')) if indexed else None
+        if indexed and b'expires_at' in meta and (expiry is None or expiry <= time.time()):
+            return None
+        s3_key = meta[b's3_key'].decode() if indexed else self._generate_s3_key(key)
+        try:
+            async with asyncio.timeout(self.IO_TIMEOUT):
+                async with self._read_semaphore:
+                    s3 = await self._ensure_s3_client()
+                    head = await s3.head_object(Bucket=self.s3_bucket, Key=s3_key)
+        except ClientError as exc:
+            if exc.response.get('Error', {}).get('Code') in {'NoSuchKey', 'NotFound', '404'}:
+                return None
+            raise
+        object_meta = head.get('Metadata', {})
+        if 'expires_at' in object_meta:
+            object_expiry = self._expires_at(object_meta.get('expires_at'))
+            expiry = min(expiry, object_expiry) if expiry and object_expiry else object_expiry
+        elif expiry is None and remaining_ms > 0:
+            expiry = time.time() + remaining_ms / 1000
+        length = head.get('ContentLength')
+        if expiry is None or expiry <= time.time():
+            return None
+        if length is not None and not 0 < int(length) <= self.MAX_TILE_BYTES:
+            return None
+        return expiry
+
     async def set_png(self, key: str, data: bytes, ttl: int = None,
-                      *, background: bool = False) -> None:
-        """Admite persistência limitada e deduplicada; o armazenamento é best-effort."""
+                      *, background: bool = False) -> str:
+        """Admite persistência limitada e deduplicada; o armazenamento é best-effort.
+
+        Devolve o desfecho: só ``persisted`` confirma que esta chamada gravou objeto e índice.
+        """
         if self._closed:
             cache_uploads_total.labels(result="closed").inc()
-            return
+            return "closed"
         ttl = self.PNG_TTL if ttl is None else ttl
         if not math.isfinite(ttl) or ttl <= 0:
             cache_uploads_total.labels(result="expired").inc()
-            return
+            return "expired"
         pending = self._pending_uploads.get(key)
         if pending is not None:
             cache_uploads_total.labels(result="deduplicated").inc()
             if not background:
                 await self._wait_persistence(pending)
-            return
+            return "deduplicated"
         expires_at = time.time() + ttl
         self._update_local_cache(key, data, expires_at)
         if (len(self._pending_uploads) >= self.MAX_BG_UPLOADS
                 or self.pending_upload_bytes + len(data) > self.MAX_PENDING_BYTES
                 or len(data) > self.MAX_TILE_BYTES):
             cache_uploads_total.labels(result="rejected").inc()
-            return
+            return "rejected"
         self._recovery_misses.pop(key, None)
         self.pending_upload_bytes += len(data)
         cache_pending_bytes.inc(len(data))
@@ -443,8 +486,9 @@ class HybridTileCache:
             cache_upload_seconds.labels(result=result).observe(time.monotonic() - enqueued_at)
 
         task.add_done_callback(finished)
-        if not background:
-            await self._wait_persistence(task)
+        if background:
+            return "admitted"
+        return await self._wait_persistence(task)
 
     @staticmethod
     async def _wait_persistence(task):
@@ -552,10 +596,7 @@ class HybridTileCache:
         """Busca metadados (URLs do Earth Engine, etc)"""
         async with self._get_redis() as r:
             data = await r.get(f"meta:{key}")
-            if data:
-                await r.expire(f"meta:{key}", self.URL_TTL)
-                return orjson.loads(data)
-        return None
+        return orjson.loads(data) if data else None
 
     async def set_meta(self, key: str, meta: Dict[str, Any], ttl: int = None) -> None:
         """Salva metadados no Redis"""

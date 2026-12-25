@@ -1,5 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
 from threading import Barrier, Event
+from types import SimpleNamespace
 
 import pytest
 import requests
@@ -74,3 +76,46 @@ def test_same_resource_downloads_once_and_preserves_failed_attempt(tmp_path, mon
         assert results == [b'complete content', b'complete content']
         assert fetch(tmp_path, 'https://data.inpe.br/same.tif') == b'complete content'
     assert len(calls) == 1
+
+
+def test_refazer_contorna_o_erro_gravado_mas_nao_a_pausa(tmp_path, monkeypatch):
+    from app.modules.bdc.service import BdcService
+    from app.modules.bdc.transport import ServicePaused
+
+    url = 'https://data.inpe.br/band.tif'
+    answers = [404, 200]
+    calls = []
+
+    def request(self, method, url, **kwargs):
+        calls.append(url)
+        result = response(b'complete content')
+        result.status_code = answers.pop(0)
+        return result
+
+    monkeypatch.setattr(requests.Session, 'request', request)
+
+    @contextmanager
+    def coordinator():
+        yield SimpleNamespace(origin_admission=lambda **kwargs: nullcontext(),
+                              origin_resumed_since=lambda timestamp: False)
+
+    monkeypatch.setattr('app.modules.bdc.selection_jobs.selection_store', coordinator)
+    service = BdcService(tmp_path)
+
+    def fetch_with(current):
+        with current.remote() as remote:
+            return remote.request(url)[1]
+
+    with pytest.raises(RuntimeError, match='HTTP 404'):
+        fetch_with(service)
+    with pytest.raises(RuntimeError, match='Resposta persistida'):
+        fetch_with(service)
+    paused = tmp_path / 'http' / 'data.inpe.br.paused'
+    paused.write_text('{"status": 403}')
+    with pytest.raises(ServicePaused):
+        fetch_with(service.refreshing('primeiro'))
+    assert len(calls) == 1
+    paused.unlink()
+    assert fetch_with(service.refreshing('segundo')) == b'complete content'
+    assert len(calls) == 2 and service.retry_token is None
+    assert fetch_with(service) == b'complete content' and len(calls) == 2
