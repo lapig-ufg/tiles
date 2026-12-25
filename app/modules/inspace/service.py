@@ -113,6 +113,8 @@ async def _period(layer, period, year, month, visparam, composite):
     await layers._check_capability(layer, year, period, visparam)
     dates = layers._build_periods(period, year, month)
     if layer == 'landsat':
+        # As faixas de ano gravadas pela administração chegam com o catálogo; até lá vale a tabela fixa.
+        await layers.get_visparams()
         vis = await get_landsat_vis_params_async(visparam, get_landsat_collection(year))
     else:
         vis = await layers._vis_param(visparam)

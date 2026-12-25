@@ -326,6 +326,26 @@ def test_mediana_so_existe_no_provider_inspace(client, world):
     assert stac.status_code == 422
 
 
+def test_landsat_carrega_o_catalogo_antes_de_escolher_a_colecao(client, world, monkeypatch):
+    loaded, chosen = [], []
+
+    async def get_visparams():
+        loaded.append(True)
+        return {}
+
+    async def landsat_vis(visparam, collection):
+        chosen.append(collection)
+        return dict(world.vis)
+
+    monkeypatch.setattr(layers, 'get_visparams', get_visparams)
+    monkeypatch.setattr(service, 'get_landsat_collection',
+                        lambda year: 'da administração' if loaded else 'da tabela fixa')
+    monkeypatch.setattr(service, 'get_landsat_vis_params_async', landsat_vis)
+
+    assert get(client, LANDSAT).status_code == 200
+    assert chosen == ['da administração']
+
+
 @pytest.mark.parametrize('composite', ['BEST_IMAGE', 'MOSAIC', 'MEDIAN'])
 def test_landsat_aceita_as_tres_composicoes(client, world, composite):
     assert get(client, compositeMode=composite).status_code == 200
