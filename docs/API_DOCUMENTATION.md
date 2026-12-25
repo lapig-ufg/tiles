@@ -361,7 +361,7 @@ Resposta: `{"url": "https://earthengine.googleapis.com/v1/projects/p/maps/m/tile
 
 ### `POST /api/v2/explore/scenes`
 
-`{credential, collection, lat, lon, start, end, maxCloud, sort: "date_asc"|"cloud_asc", limit, offset, bufferMeters}`. Resposta no formato de `GET /api/imagery/{layer}/catalog`, com o mesmo limite de 540 dias.
+`{credential, collection, lat, lon, start, end, maxCloud, sort: "date_asc"|"cloud_asc", limit, offset}`. Resposta no formato de `GET /api/imagery/{layer}/catalog`, com o mesmo limite de 540 dias. Só entram as cenas que contêm o ponto, sem a folga de `bufferMeters` daquela rota.
 
 ### `POST /api/v2/explore/series`
 

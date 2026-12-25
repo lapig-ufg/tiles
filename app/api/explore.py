@@ -12,6 +12,7 @@ import traceback
 from functools import partial
 from typing import Literal
 
+import ee
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -109,7 +110,6 @@ class ScenesRequest(_Request):
     sort: Literal["date_asc", "cloud_asc"] = "date_asc"
     limit: int = Field(50, ge=1, le=200)
     offset: int = Field(0, ge=0)
-    bufferMeters: int = Field(1000, ge=100, le=50000)
 
 
 class SeriesRequest(_Request):
@@ -161,7 +161,8 @@ async def create_map(body: MapRequest) -> dict:
 async def scenes(body: ScenesRequest) -> dict:
     end = _exclusive_end(body.start, body.end)
     lat, lon = imagery._normalize_coord(body.lat), imagery._normalize_coord(body.lon)
-    region = imagery._point_to_region(lat, lon, body.bufferMeters)
+    # O ponto, sem a folga da rota da inspeção: junto à borda de uma faixa, ela traz cenas que não o contêm.
+    region = ee.Geometry.Point([lon, lat])
     build = imagery.s2_catalog_expression
     if body.collection == "landsat":
         await images.load_catalog()
@@ -173,7 +174,7 @@ async def scenes(body: ScenesRequest) -> dict:
     raw = (await runner.run(owner.compute, expression, body.credential)
            if expression is not None else {"total": 0, "items": []})
     query = {"lat": lat, "lon": lon, "start": body.start, "end": body.end,
-             "bufferMeters": body.bufferMeters, "sort": body.sort, "maxCloud": body.maxCloud}
+             "sort": body.sort, "maxCloud": body.maxCloud}
     return imagery._format_catalog_response(body.collection, raw, query, body.limit, body.offset)
 
 

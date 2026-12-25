@@ -18,7 +18,7 @@ MOSAIC = {"collection": "s2_harmonized", "visParam": "tvi-green", "period": "WET
 SCENE = {"collection": "landsat", "visParam": "landsat-tvi-false",
          "imageId": "LANDSAT/LC08/C02/T1_L2/LC08_223071_20240703"}
 SCENES = {"collection": "landsat", "lat": -16.5, "lon": -49.5, "start": "2023-01-01", "end": "2023-12-31",
-          "maxCloud": 80, "sort": "cloud_asc", "limit": 2, "offset": 0, "bufferMeters": 1000}
+          "maxCloud": 80, "sort": "cloud_asc", "limit": 2, "offset": 0}
 SERIES = {"sensor": "sentinel2", "index": "ndvi", "lat": -16.5, "lon": -49.5}
 ROUTES = {"map": MOSAIC, "scenes": SCENES, "series": SERIES}
 MAP_NAME = f"projects/{PROJECT}/maps/abc"
@@ -71,7 +71,7 @@ def world(monkeypatch):
     monkeypatch.setattr(images, "scene", scene)
     monkeypatch.setattr(owner.requests, "post", post)
     monkeypatch.setattr(ee.serializer, "encode", lambda value, **options: {})
-    monkeypatch.setattr(imagery, "_point_to_region", lambda *args: "region")
+    monkeypatch.setattr(ee.Geometry, "Point", lambda coordinates: tuple(coordinates), raising=False)
     monkeypatch.setattr(explore, "series_expressions", lambda *args: ("indice", "chuva"))
     for name in ("s2_catalog_expression", "landsat_catalog_expression"):
         monkeypatch.setattr(imagery, name, lambda *args, **options: "catalogo")
@@ -142,17 +142,27 @@ def test_cenas_saem_no_formato_do_catalogo(world):
     assert body == imagery._format_catalog_response("landsat", {"total": 3, "items": items}, body["query"], 2, 0)
     assert body["nextOffset"] == 2 and body["items"][0]["cloud"] == 1.23
     assert body["query"] == {"lat": -16.5, "lon": -49.5, "start": "2023-01-01", "end": "2023-12-31",
-                             "bufferMeters": 1000, "sort": "cloud_asc", "maxCloud": 80}
+                             "sort": "cloud_asc", "maxCloud": 80}
 
 
 @pytest.mark.parametrize("change", [
     {"start": "2023-02-30"}, {"start": "2024-01-01"}, {"start": "2020-01-01"}, {"lat": 91},
     {"start": "9999-01-01", "end": "9999-12-31"}, {"end": "2024-06-25"},
-    {"maxCloud": 101}, {"limit": 201}, {"offset": -1}, {"sort": "outra"}, {"bufferMeters": 1},
+    {"maxCloud": 101}, {"limit": 201}, {"offset": -1}, {"sort": "outra"}, {"bufferMeters": 1000},
 ])
 def test_cenas_invalidas(world, change):
     assert post("scenes", {**SCENES, **change}).status_code == 400
     assert not world.calls
+
+
+@pytest.mark.parametrize("collection", ["s2_harmonized", "landsat"])
+def test_as_cenas_sao_as_que_contem_o_ponto(world, monkeypatch, collection):
+    regions = []
+    for name in ("s2_catalog_expression", "landsat_catalog_expression"):
+        monkeypatch.setattr(imagery, name, lambda region, *args, **extra: regions.append(region) or "catalogo")
+    world.answers.append(Response(200, {"result": {"total": 0, "items": []}}))
+    assert post("scenes", {**SCENES, "collection": collection}).status_code == 200
+    assert regions == [(-49.5, -16.5)]
 
 
 @pytest.mark.parametrize("collection, options", [("s2_harmonized", {}), ("landsat", {"concurrent": True})])
