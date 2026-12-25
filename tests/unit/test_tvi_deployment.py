@@ -4,6 +4,7 @@ from pathlib import Path
 
 import yaml
 
+from app.explore.runner import WORKERS
 from app.v2.gateway import GatewayConfig
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,6 +30,12 @@ def test_entrada_recebe_as_variaveis_da_v2_com_os_padroes_do_codigo():
               'TILES_V2_SERVICE_CLIENTS': 'tvi-api-tiles', 'TILES_V2_AUDIENCES': 'imagery-v2-api'}
     assert asdict(GatewayConfig.from_env(resolved(environment, chosen))) == asdict(GatewayConfig.from_env(chosen))
     assert set(chosen) <= set(environment)
+
+
+def test_entrada_recebe_a_quantidade_de_threads_da_exploracao():
+    environment = stack()['services']['tile']['environment']
+    assert int(resolved(environment, {})['EXPLORE_WORKERS']) == WORKERS
+    assert resolved(environment, {'EXPLORE_WORKERS': '8'})['EXPLORE_WORKERS'] == '8'
 
 
 def test_pre_aquecimento_recebe_o_endereco_e_o_client_da_tvi_api():

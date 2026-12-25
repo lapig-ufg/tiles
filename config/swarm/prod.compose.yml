@@ -72,6 +72,7 @@ x-common-tile-env: &common-tile-env
   TILES_V2_CLIENTS: ${TILES_V2_CLIENTS:-tvi-app,tvi-api}
   TILES_V2_SERVICE_CLIENTS: ${TILES_V2_SERVICE_CLIENTS:-tvi-api}
   TILES_V2_AUDIENCES: ${TILES_V2_AUDIENCES:-tvi-api,imagery-v2-api}
+  EXPLORE_WORKERS: ${EXPLORE_WORKERS:-16}
   ALLOW_ORIGINS: http://localhost:4200
   GEE_SA_DIRECTORY: /app/.service-accounts/
   LIFESPAN_URL: "24"
