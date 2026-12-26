@@ -2,6 +2,7 @@
 API endpoints for visualization parameters management
 Allows CRUD operations on vis_params stored in MongoDB
 """
+import math
 from datetime import datetime
 from typing import Annotated, List, Optional, Dict, Any
 
@@ -16,7 +17,10 @@ from app.models.vis_params import (
     SatelliteVisParam, LandsatCollectionMapping,
     SentinelCollectionMapping, VisParamName, valid_name
 )
+from app.visualization.indices import resolve_visualization
 from app.visualization.vis_params_db import vis_params_manager
+
+PREVIEW_LANDSAT_COLLECTION = "LANDSAT/LC08/C02/T1_L2"
 
 router = APIRouter(
     prefix="/api/vis-params",
@@ -338,6 +342,14 @@ async def toggle_vis_param(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+def _tile_center(x: int, y: int, z: int) -> List[float]:
+    n = 2.0 ** z
+    if not (0 <= x < n and 0 <= y < n):
+        raise ValueError("Tile fora dos limites")
+    latitude = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + 0.5) / n))))
+    return [(x + 0.5) / n * 360 - 180, latitude]
+
+
 # Utility Endpoints
 @router.post("/test")
 async def test_vis_params(request: VisParamTestRequest):
@@ -349,144 +361,39 @@ async def test_vis_params(request: VisParamTestRequest):
     """
     try:
         import ee
-        from app.services.tile import tile2goehashBBOX
+        from app.api.imagery import (
+            LANDSAT_CLOUD_PROP, S2_CLOUD_PROP, landsat_scene_image, s2_scene_image,
+        )
+        from app.visualization.catalog_config import (
+            landsat_visualization, normalize_visualization, sentinel_visualization,
+        )
         
-        db = get_database()
-        collection = db.vis_params
+        landsat = request.layer_type != "sentinel2"
+        collection_id = PREVIEW_LANDSAT_COLLECTION if landsat else "COPERNICUS/S2_HARMONIZED"
         
-        # Get tile bounds
-        _, bbox = tile2goehashBBOX(request.x, request.y, request.z)
-        geom = ee.Geometry.BBox(bbox["w"], bbox["s"], bbox["e"], bbox["n"])
-        
-        # Get vis params either from request or database
         if request.vis_param_name:
-            # Load from database
-            doc = await collection.find_one({"_id": request.vis_param_name})
+            doc = await get_database().vis_params.find_one({"_id": request.vis_param_name})
             if not doc:
                 raise HTTPException(status_code=404, detail=f"Vis param '{request.vis_param_name}' not found")
-            
-            # Determine if it's Sentinel-2 or Landsat style
-            if doc.get("band_config") and doc.get("vis_params"):
-                # Sentinel-2 style with band mapping
-                vis_params = doc["vis_params"]
-                band_config = doc["band_config"]
-                
-                # If using Sentinel-2, we need to get the actual image and apply band selection
-                if request.layer_type == "sentinel2":
-                    s2 = ee.ImageCollection("COPERNICUS/S2_HARMONIZED").filterBounds(geom).first()
-                    
-                    # Apply band selection if configured
-                    if band_config.get("original_bands") and band_config.get("mapped_bands"):
-                        # Select and rename bands
-                        s2 = s2.select(band_config["original_bands"], band_config["mapped_bands"])
-                        # Use mapped band names in vis params
-                        vis_dict = vis_params.copy()
-                    else:
-                        # Use original bands
-                        vis_dict = vis_params.copy()
-                    
-                    # Convert parameters for Earth Engine
-                    for key in ["min", "max"]:
-                        value = vis_dict.get(key)
-                        if isinstance(value, list):
-                            vis_dict[key] = ",".join(str(v) for v in value)
-                        elif isinstance(value, str):
-                            vis_dict[key] = value.replace(" ", "")
-                    
-                    gamma = vis_dict.get("gamma")
-                    if isinstance(gamma, list):
-                        vis_dict["gamma"] = ",".join(str(v) for v in gamma)
-                    elif isinstance(gamma, (int, float)):
-                        vis_dict["gamma"] = str(gamma)
-                    
-                    map_id = ee.data.getMapId({"image": s2, **vis_dict})
-                    tile_url = map_id["tile_fetcher"].url_format
-                else:
-                    raise ValueError("This vis param is configured for Sentinel-2 but landsat was requested")
-                    
-            elif doc.get("satellite_configs"):
-                # Landsat style - find appropriate config for collection
-                if request.layer_type != "landsat":
-                    raise ValueError("This vis param is configured for Landsat but sentinel2 was requested")
-                
-                # Use LC08 as default for testing
-                collection_id = "LANDSAT/LC08/C02/T1_L2"
-                vis_dict = None
-                
-                for sat_config in doc["satellite_configs"]:
-                    if sat_config["collection_id"] == collection_id:
-                        vis_dict = sat_config["vis_params"].copy()
-                        break
-                
-                if not vis_dict:
-                    raise ValueError(f"No configuration found for collection {collection_id}")
-                
-                landsat = ee.ImageCollection(collection_id).filterBounds(geom).first()
-                
-                # Convert parameters for Earth Engine
-                for key in ["min", "max"]:
-                    value = vis_dict.get(key)
-                    if isinstance(value, list):
-                        vis_dict[key] = ",".join(str(v) for v in value)
-                    elif isinstance(value, str):
-                        vis_dict[key] = value.replace(" ", "")
-                
-                gamma = vis_dict.get("gamma")
-                if isinstance(gamma, list):
-                    vis_dict["gamma"] = ",".join(str(v) for v in gamma)
-                elif isinstance(gamma, (int, float)):
-                    vis_dict["gamma"] = str(gamma)
-                
-                map_id = ee.data.getMapId({"image": landsat, **vis_dict})
-                tile_url = map_id["tile_fetcher"].url_format
-            else:
-                raise ValueError("Invalid vis param configuration")
-                
+            document = VisParamDocument(**doc)
+            if landsat and not document.satellite_configs:
+                raise ValueError("This vis param is configured for Sentinel-2 but landsat was requested")
+            if not landsat and not document.vis_params:
+                raise ValueError("This vis param is configured for Landsat but sentinel2 was requested")
+            entry = ({"visparam": landsat_visualization(document, collection_id)} if landsat
+                     else sentinel_visualization(document))
         else:
-            # Use directly provided vis_params
-            vis_dict = request.vis_params.model_dump()
-            
-            if request.layer_type == "sentinel2":
-                # Test with Sentinel-2
-                s2 = ee.ImageCollection("COPERNICUS/S2_HARMONIZED").filterBounds(geom).first()
-                
-                # Convert parameters for Earth Engine
-                for key in ["min", "max"]:
-                    value = vis_dict.get(key)
-                    if isinstance(value, list):
-                        vis_dict[key] = ",".join(str(v) for v in value)
-                    elif isinstance(value, str):
-                        vis_dict[key] = value.replace(" ", "")
-                
-                gamma = vis_dict.get("gamma")
-                if isinstance(gamma, list):
-                    vis_dict["gamma"] = ",".join(str(v) for v in gamma)
-                elif isinstance(gamma, (int, float)):
-                    vis_dict["gamma"] = str(gamma)
-                
-                map_id = ee.data.getMapId({"image": s2, **vis_dict})
-                tile_url = map_id["tile_fetcher"].url_format
-                
-            else:
-                # Test with Landsat
-                landsat = ee.ImageCollection("LANDSAT/LC08/C02/T1_L2").filterBounds(geom).first()
-                
-                # Convert parameters for Earth Engine
-                for key in ["min", "max"]:
-                    value = vis_dict.get(key)
-                    if isinstance(value, list):
-                        vis_dict[key] = ",".join(str(v) for v in value)
-                    elif isinstance(value, str):
-                        vis_dict[key] = value.replace(" ", "")
-                
-                gamma = vis_dict.get("gamma")
-                if isinstance(gamma, list):
-                    vis_dict["gamma"] = ",".join(str(v) for v in gamma)
-                elif isinstance(gamma, (int, float)):
-                    vis_dict["gamma"] = str(gamma)
-                
-                map_id = ee.data.getMapId({"image": landsat, **vis_dict})
-                tile_url = map_id["tile_fetcher"].url_format
+            entry = {"visparam": normalize_visualization(request.vis_params)}
+        
+        vis_dict = entry["visparam"]
+        center = ee.Geometry.Point(_tile_center(request.x, request.y, request.z))
+        scene = (ee.ImageCollection(collection_id).filterBounds(center)
+                 .sort(LANDSAT_CLOUD_PROP if landsat else S2_CLOUD_PROP).first())
+        # O mesmo tratamento das imagens servidas: sem ele, o teste mostraria outra coisa.
+        prepared = landsat_scene_image(scene, vis_dict) if landsat else s2_scene_image(scene, entry)
+        image, vis_ee = resolve_visualization(prepared, vis_dict)
+        map_id = ee.data.getMapId({"image": image, **vis_ee})
+        tile_url = map_id["tile_fetcher"].url_format
         
         return {
             "status": "success",
@@ -494,6 +401,8 @@ async def test_vis_params(request: VisParamTestRequest):
             "vis_params": vis_dict
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.exception(f"Error testing vis params: {e}")
         return {

@@ -184,7 +184,9 @@ curl -X PATCH "http://localhost:8080/api/vis-params/tvi-green/toggle" \
 POST /api/vis-params/test
 ```
 
-Testa parâmetros de visualização gerando uma URL de tile de exemplo.
+Testa parâmetros de visualização gerando uma URL de tile de exemplo. Usa a cena menos nublada que cobre o centro do tile e o mesmo tratamento das imagens servidas, inclusive índices e reflectância do Landsat.
+
+No lugar de `vis_params`, aceita `vis_param_name`, com o nome de um parâmetro já cadastrado; nome inexistente responde 404.
 
 **Body:**
 ```json
