@@ -6,6 +6,7 @@ import time
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
+import fakeredis
 import pytest
 from botocore.exceptions import ClientError
 
@@ -826,3 +827,23 @@ async def test_leitura_durante_a_regravacao_recebe_imagem_inteira(cache_env):
     storage.failure = True
     assert await cache.set_png('tile', b'imagem perdida') == 'failed'
     assert await cache.get_png('tile') == b'imagem nova'
+
+
+@pytest.mark.asyncio
+async def test_grupo_de_metadados_descarta_as_entradas_mais_antigas(cache_env, monkeypatch):
+    cache, _, _, now = cache_env
+    store = fakeredis.FakeAsyncRedis()
+
+    @asynccontextmanager
+    async def connection():
+        yield store
+
+    monkeypatch.setattr(cache, '_get_redis', connection)
+    await cache.set_meta('avulso', {'n': 0}, ttl=60)
+    for number in range(5):
+        now.value += 1
+        await cache.set_meta(f'consulta:{number}', {'n': number}, ttl=60, group='catalog', limit=3)
+    assert [await cache.get_meta(f'consulta:{number}') for number in range(5)] == [
+        None, None, {'n': 2}, {'n': 3}, {'n': 4}]
+    assert await cache.get_meta('avulso') == {'n': 0}
+    assert await store.zcard('meta-group:catalog') == 3

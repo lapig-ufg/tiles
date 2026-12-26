@@ -94,9 +94,10 @@ async def aget_meta(key: str) -> Optional[dict[str, Any]]:
     """Busca metadados do cache híbrido (assíncrono)"""
     return await tile_cache.get_meta(key)
 
-async def aset_meta(key: str, meta: dict[str, Any], ttl: int = META_TTL) -> None:
-    """Salva metadados no cache híbrido (assíncrono)"""
-    await tile_cache.set_meta(key, meta, ttl)
+async def aset_meta(key: str, meta: dict[str, Any], ttl: int = META_TTL,
+                    group: str | None = None, limit: int = 0) -> None:
+    """Salva metadados no cache híbrido; `group` guarda no máximo `limit` entradas"""
+    await tile_cache.set_meta(key, meta, ttl, group=group, limit=limit)
 
 async def adelete_meta(key: str) -> None:
     """Remove metadados do cache híbrido (assíncrono).

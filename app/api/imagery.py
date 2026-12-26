@@ -45,6 +45,9 @@ from app.visualization.vis_params_loader import get_visparams, generate_landsat_
 # --------------------------------------------------------------------------- #
 
 CATALOG_TTL = 12 * 3600          # 12 horas para cache de catálogo
+# Coordenada, raio e datas livres dão chaves sem fim; cada resposta ocupa até cerca de 44 KB.
+CATALOG_MAX_ENTRIES = 5_000
+VISPARAM_NAME = re.compile(r"[\w .-]{1,100}")
 LAYERS = {"s2_harmonized", "landsat"}
 MAX_DATE_RANGE_DAYS = 540        # 18 meses
 # O imageId vai para ee.Image com a credencial do serviço, que também lê assets privados: só o catálogo
@@ -157,6 +160,8 @@ def scene_request(layer: str, image_id: str, visparam: str | None,
     # Default visparam por layer
     if visparam is None:
         visparam = "tvi-red" if layer == "s2_harmonized" else "landsat-tvi-false"
+    elif not VISPARAM_NAME.fullmatch(visparam):
+        raise HTTPException(400, "visparam inválido")
 
     return visparam, _tile_cache_key(layer, image_id, visparam, x, y, z)
 
@@ -450,7 +455,7 @@ async def catalog(
     response_data = _format_catalog_response(layer, raw, query_info, limit, offset)
 
     # Cache resultado
-    await set_meta(cache_key, response_data, ttl=CATALOG_TTL)
+    await set_meta(cache_key, response_data, ttl=CATALOG_TTL, group="catalog", limit=CATALOG_MAX_ENTRIES)
     logger.info(f"Catalog cache MISS (stored): {cache_key}")
 
     return JSONResponse(response_data, headers={"X-Cache": "MISS"})

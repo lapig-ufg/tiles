@@ -603,13 +603,23 @@ class HybridTileCache:
             data = await r.get(f"meta:{key}")
         return orjson.loads(data) if data else None
 
-    async def set_meta(self, key: str, meta: Dict[str, Any], ttl: int = None) -> None:
-        """Salva metadados no Redis"""
+    async def set_meta(self, key: str, meta: Dict[str, Any], ttl: int = None, *,
+                       group: Optional[str] = None, limit: int = 0) -> None:
+        """Salva metadados no Redis. Um `group` guarda no máximo `limit` entradas e descarta as mais antigas."""
         if ttl is None:
             ttl = self.URL_TTL
 
         async with self._get_redis() as r:
             await r.set(f"meta:{key}", orjson.dumps(meta), ex=ttl)
+            if not group:
+                return
+            index = f"meta-group:{group}"
+            await r.zadd(index, {f"meta:{key}": time.time()})
+            await r.expire(index, ttl)
+            excess = await r.zcard(index) - limit
+            if excess > 0:
+                dropped = [name for name, _ in await r.zpopmin(index, excess)]
+                await r.delete(*dropped)
 
     async def delete_meta(self, key: str) -> None:
         """Remove metadados (URL EE etc.) do Redis. Usado para invalidar
