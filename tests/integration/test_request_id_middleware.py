@@ -47,6 +47,14 @@ def test_preserves_incoming_header(app_with_request_id):
     assert resp.text == incoming
 
 
+@pytest.mark.parametrize("incoming", ["a b", "x" * 129, "id{0}", "<script>", b"caf\xe9"])
+def test_replaces_malformed_header(app_with_request_id, incoming):
+    resp = TestClient(app_with_request_id).get("/echo-rid", headers={"X-Request-ID": incoming})
+
+    assert _UUID4_RE.match(resp.headers["x-request-id"])
+    assert resp.text == resp.headers["x-request-id"]
+
+
 def test_contextvar_cleans_up_after_request(app_with_request_id):
     from app.middleware.request_id import request_id_var
 
