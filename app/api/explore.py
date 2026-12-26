@@ -184,6 +184,7 @@ async def series(body: SeriesRequest):
         body.sensor, body.start and body.start.isoformat(), body.end and body.end.isoformat())
     if start >= end:
         raise HTTPException(400, "start deve ser anterior a end")
+    end = (datetime.date.fromisoformat(end) + datetime.timedelta(days=1)).isoformat()
     expressions = series_expressions(body.sensor, body.index, body.lon, body.lat, start, end)
     results = await asyncio.gather(
         *[runner.run(owner.compute, expression, body.credential) for expression in expressions],

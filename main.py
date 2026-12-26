@@ -35,10 +35,10 @@ from app.core.gee_admission import GoogleAdmissionError
 # Múltiplos workers podem tentar criar tabelas simultaneamente no mesmo SQLite.
 try:
     Base.metadata.create_all(bind=engine)
-except Exception:
-    pass  # Tabelas já existem — criadas por outro worker
-except Exception:
-    pass  # Tabelas já existem — criadas por outro worker
+except Exception as error:
+    # Outro processo pode ter criado as tabelas entre a consulta e a criação.
+    if "already exists" not in str(error):
+        logger.warning("Tabelas locais não criadas: {}", error)
 
 limiter = Limiter(
     key_func=get_remote_address,

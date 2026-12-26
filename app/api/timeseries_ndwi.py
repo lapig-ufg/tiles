@@ -17,6 +17,7 @@ from app.modules.timeseries_expressions import (
 )
 from app.services.timeseries_service import parse_smoothing_method, series_response
 from app.core.config import logger
+from app.core.gee_admission import GoogleAdmissionError
 from app.utils.ee_compute import compute_parallel
 
 router = APIRouter()
@@ -56,6 +57,8 @@ async def timeseries_ndwi_landsat(
         _handle_ee_quota_error(e)
         logger.exception("Falha do Earth Engine na série temporal")
         raise HTTPException(status_code=500, detail="Error fetching data from Earth Engine") from e
+    except GoogleAdmissionError:
+        raise
     except Exception as e:
         logger.exception("Falha na série temporal")
         raise HTTPException(status_code=500, detail="An unexpected error occurred") from e
@@ -85,6 +88,8 @@ async def timeseries_ndwi_modis(
         _handle_ee_quota_error(e)
         logger.exception("Falha do Earth Engine na série temporal")
         raise HTTPException(status_code=500, detail="Error fetching data from Earth Engine") from e
+    except GoogleAdmissionError:
+        raise
     except Exception as e:
         logger.exception("Falha na série temporal")
         raise HTTPException(status_code=500, detail="An unexpected error occurred") from e
@@ -114,6 +119,8 @@ async def timeseries_ndwi_sentinel2(
         _handle_ee_quota_error(e)
         logger.exception("Falha do Earth Engine na série temporal")
         raise HTTPException(status_code=500, detail="Error fetching data from Earth Engine") from e
+    except GoogleAdmissionError:
+        raise
     except Exception as e:
         logger.exception("Falha na série temporal")
         raise HTTPException(status_code=500, detail="An unexpected error occurred") from e

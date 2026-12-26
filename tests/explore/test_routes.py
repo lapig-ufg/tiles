@@ -212,6 +212,10 @@ def test_serie_sai_no_formato_das_series_atuais(world, monkeypatch):
     assert seen[0][:4] == ("sentinel2", "ndvi", -49.5, -16.5)
     assert seen[0][4] == "2017-03-28"
 
+    seen.clear()
+    assert post("series", {**SERIES, "start": "2023-01-01", "end": "2023-12-31"}).status_code == 200
+    assert seen[0][4:] == ("2023-01-01", "2024-01-01")
+
 
 @pytest.mark.parametrize("sensor, index, kept", [
     ("landsat", "ndvi", [0.5]), ("modis", "ndvi", [-0.5, 0.5]), ("sentinel2", "ndvi", [-0.5, 0.5, 1.5]),
