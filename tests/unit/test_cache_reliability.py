@@ -62,8 +62,24 @@ class RedisStore:
         self.hashes.pop(key, None)
         self.deadlines.pop(key, None)
 
+    @asynccontextmanager
+    async def pipeline(self, transaction=True):
+        calls = []
+
+        async def execute():
+            return [await call for call in calls]
+
+        yield SimpleNamespace(hgetall=lambda key: calls.append(self.hgetall(key)),
+                              pttl=lambda key: calls.append(self.pttl(key)), execute=execute)
+
     async def eval(self, script, numkeys, key, token, *args):
         self.purge(key)
+        if 'hexists' in script:
+            if b's3_key' in self.hashes.get(key, {}):
+                return 0
+            self.hashes[key] = dict(zip(args[::2], args[1::2]))
+            self.deadlines[key] = time.time() + token / 1000
+            return 1
         if self.values.get(key) != token:
             return 0
         if 'pexpire' in script.lower():

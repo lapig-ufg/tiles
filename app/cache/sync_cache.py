@@ -11,6 +11,8 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 from PIL import Image, UnidentifiedImageError
 
+from app.cache.keys import SeasonKeys
+from app.cache.season import latest_season, queue_season
 from app.cache.sync_lock import sync_tile_lock
 from app.core.config import settings
 
@@ -112,6 +114,13 @@ class SyncTileCache:
 
     def tile_lock(self, key):
         return sync_tile_lock(self.redis, key, wait_timeout=self.lock_wait)
+
+    def season_key(self, season: SeasonKeys):
+        """Chave da imagem mais recente que a estação tem sob outro mês, ou ``None``."""
+        with self.redis.pipeline(transaction=False) as pipeline:
+            queue_season(pipeline, season)
+            found = latest_season(season, pipeline.execute())
+        return found and found[0]
 
     def has_png(self, key):
         return self.png_expiry(key) is not None

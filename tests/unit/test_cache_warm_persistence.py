@@ -588,6 +588,18 @@ def test_offline_promotes_valid_legacy_image_over_invalid_canonical_without_goog
     assert float(warming.storage.objects[_s3_key(KEY)]['Metadata']['expires_at']) <= expiry + 0.01
 
 
+@pytest.mark.parametrize('validate', [False, True])
+def test_estacao_gravada_sob_outro_mes_nao_e_gerada_de_novo(warming, validate):
+    from app.cache.sync_cache import SyncTileCache, _s3_key
+    stored = 'landsat_WET_2020_9_landsat-tvi-false_BEST_IMAGE/7ec/10/455_578.png'
+    with SyncTileCache() as cache:
+        with cache.tile_lock(stored) as lease:
+            cache.set_png(stored, warming.png, 120, lease=lease)
+    assert warm(warming, validate_image=validate)['status'] == 'already_cached'
+    assert warming.downloads == []
+    assert (_s3_key(KEY) in warming.storage.objects) == validate
+
+
 def test_offline_verification_publishes_digest_for_existing_image(warming):
     from app.cache.sync_cache import _s3_key
     expiry = time.time() + 120

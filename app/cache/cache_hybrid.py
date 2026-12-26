@@ -20,11 +20,13 @@ from botocore.exceptions import ClientError
 
 from app.core.config import logger, settings, REDIS_URL
 from app.cache.errors import TileLockUnavailable
+from app.cache.keys import SeasonKeys
 from app.cache.metrics import (
     cache_reads_total, cache_uploads_total, cache_pending_uploads,
     cache_pending_bytes, cache_uploads_active, cache_upload_seconds,
     cache_queue_wait_seconds, cache_locks_total, cache_lock_wait_seconds,
 )
+from app.cache.season import latest_season, queue_season
 
 
 _RELEASE_LOCK = """
@@ -38,6 +40,15 @@ if redis.call('get', KEYS[1]) == ARGV[1] then
     return redis.call('pexpire', KEYS[1], ARGV[2])
 end
 return 0
+"""
+
+_ADOPT_INDEX = """
+if redis.call('hexists', KEYS[1], 's3_key') == 1 then
+    return 0
+end
+redis.call('hset', KEYS[1], unpack(ARGV, 2))
+redis.call('pexpire', KEYS[1], ARGV[1])
+return 1
 """
 
 # Acima disso a entrada é uma miniatura, não uma peça: poucas bastariam para esvaziar o cache local.
@@ -401,6 +412,38 @@ class HybridTileCache:
         finally:
             if body is not None:
                 body.close()
+
+    async def find_season(self, season: SeasonKeys) -> Optional[tuple[str, dict, float]]:
+        """Chave, registro e validade da imagem mais recente entre as da estação; só lê o índice."""
+        async with asyncio.timeout(self.IO_TIMEOUT):
+            async with self._get_redis() as r:
+                async with r.pipeline(transaction=False) as pipeline:
+                    queue_season(pipeline, season)
+                    return latest_season(season, await pipeline.execute())
+
+    async def adopt_season(self, key: str, season: SeasonKeys) -> bool:
+        """Faz ``key`` apontar para a imagem que a estação já tem sob outro mês, sem copiá-la.
+
+        Verdadeiro quando ``key`` passou a ter registro, inclusive o gravado por outro processo durante
+        a procura, que é preservado.
+        """
+        try:
+            found = await self.find_season(season)
+            if found is None:
+                return False
+            _, meta, expiry = found
+            fields = {**meta, b'expires_at': str(expiry).encode()}
+            async with asyncio.timeout(self.IO_TIMEOUT):
+                async with self._get_redis() as r:
+                    created = await r.eval(
+                        _ADOPT_INDEX, 1, f"tile:{key}", max(1, int((expiry - time.time()) * 1000)),
+                        *(part for item in fields.items() for part in item))
+        except Exception as exc:
+            logger.warning("Falha na procura da estação no cache: {}", exc)
+            return False
+        if created:
+            cache_reads_total.labels(result="adopted").inc()
+        return True
 
     async def expires_at(self, key: str) -> Optional[float]:
         """Validade do PNG que ``get_png`` entregaria do armazenamento, ou ``None``.

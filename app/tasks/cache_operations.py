@@ -505,14 +505,15 @@ def cache_warm_tile(self, x: int, y: int, z: int, layer: str,
             geohash=geohash, x=x, y=y, z=z, composite_mode=composite_mode,
         )
         file_cache = keys.png
-        candidates = (file_cache, *keys.legacy_pngs)
         namespace = f'tvi:{tvi_campaign_id}:' if tvi_campaign_id else ''
         url_path = namespace + keys.path
         url_candidates = tuple(namespace + path for path in (keys.path, *keys.legacy_paths))
         with SyncTileCache() as cache:
             check_image = cache.has_valid_image if validate_image else cache.has_png
-            if validate_image:
-                candidates = (file_cache,)
+            previous = keys.legacy_pngs
+            if keys.season and not force and (stored := cache.season_key(keys.season)):
+                previous = tuple(dict.fromkeys((*previous, stored)))
+            candidates = (file_cache,) if validate_image else (file_cache, *previous)
             if not validate_image and not force and any(check_image(key) for key in candidates):
                 return {'status': 'already_cached', 'tile': file_cache}
             with cache.tile_lock(file_cache) as png_lease:
@@ -526,7 +527,7 @@ def cache_warm_tile(self, x: int, y: int, z: int, layer: str,
                 if not validate_image and not force and any(check_image(key) for key in candidates):
                     return {'status': 'already_cached', 'tile': file_cache}
                 if validate_image and not force:
-                    for legacy_key in keys.legacy_pngs:
+                    for legacy_key in previous:
                         with cache.tile_lock(legacy_key) as legacy_lease:
                             previous_image = cache.read_valid_object(legacy_key, invalid_lease=legacy_lease)
                         if previous_image is None:

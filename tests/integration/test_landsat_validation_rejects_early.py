@@ -27,6 +27,7 @@ def app_with_layers():
         yield True
 
     cache_mod.aget_png = _none
+    cache_mod.aadopt_season = _none
     cache_mod.aset_png = _noop
     cache_mod.aget_meta = _none
     cache_mod.aset_meta = _noop

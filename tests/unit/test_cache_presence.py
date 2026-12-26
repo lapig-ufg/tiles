@@ -362,6 +362,22 @@ def test_entrada_legada_conta_como_presente(client, world):
     assert states(client, (LANDSAT, query)) == ['present']
 
 
+def test_estacao_gravada_sob_outro_mes_conta_como_presente_sem_escrever(client, world):
+    stored = client.portal.call(cached_image, LANDSAT, {**DRY, 'month': 5}).keys[-1]
+    client.portal.call(world.cache.set_png, stored, png(), 3600)
+    hashes = dict(world.store.hashes)
+    assert states(client, (LANDSAT, {**DRY, 'month': 12})) == ['present']
+    assert world.store.hashes == hashes
+
+
+def test_rota_entrega_a_estacao_gravada_sob_outro_mes_sem_gerar(client, world):
+    stored = client.portal.call(cached_image, LANDSAT, {**DRY, 'month': 5}).keys[-1]
+    client.portal.call(world.cache.set_png, stored, png(), 3600)
+    response = render(client, LANDSAT, {**DRY, 'month': 12})
+    assert response.status_code == 200 and response.content == png()
+    assert not world.builds and not world.downloads
+
+
 def test_lista_vazia_responde_sem_tocar_no_armazenamento(client, world, monkeypatch):
     def forbidden(*args, **kwargs):
         pytest.fail('A sondagem não consulta o armazenamento')

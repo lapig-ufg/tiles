@@ -9,6 +9,7 @@ import concurrent.futures
 from typing import Any, Optional
 
 from app.cache.cache_hybrid import tile_cache
+from app.cache.keys import SeasonKeys, TileCacheKeys
 
 # TTLs otimizados para alta performance
 PNG_TTL = 30 * 24 * 3600              # 30 dias — tiles do ano corrente
@@ -85,6 +86,15 @@ async def aset_png(key: str, data: bytes, ttl: int = PNG_TTL,
     plano — usar nos handlers HTTP para não bloquear a resposta.
     """
     return await tile_cache.set_png(key, data, ttl, background=background)
+
+async def aadopt_season(keys: TileCacheKeys) -> bool:
+    """Traz para a chave canônica a imagem da estação gravada sob outro mês, se houver."""
+    return keys.season is not None and await tile_cache.adopt_season(keys.png, keys.season)
+
+async def aseason_key(season: SeasonKeys) -> Optional[str]:
+    """Chave da imagem que ``aadopt_season`` traria, sem alterar o índice; a falha é propagada."""
+    found = await tile_cache.find_season(season)
+    return found and found[0]
 
 async def aexpires_at(key: str) -> Optional[float]:
     """Validade do PNG guardado, sem baixá-lo; a falha de leitura é propagada."""

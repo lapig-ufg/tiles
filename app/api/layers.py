@@ -30,7 +30,7 @@ from fastapi.responses import Response
 from PIL import Image
 
 from app.cache.cache import (
-    aget_png as get_png, aset_png as set_png,  # bytes (tile)
+    aadopt_season as adopt_season, aget_png as get_png, aset_png as set_png,  # bytes (tile)
     aget_meta as get_meta, aset_meta as set_meta,  # {"url": str, "date": iso}
     atile_lock as tile_lock,
     PNG_TTL, PNG_TTL_HISTORICAL,
@@ -470,6 +470,8 @@ async def _serve_tile(layer: str,
     async def cached_png(*, validate=False):
         for key in (file_cache, *cache_keys.legacy_pngs):
             data = await get_png(key)
+            if not data and key == file_cache and await adopt_season(cache_keys):
+                data = await get_png(key)
             if data:
                 if validate:
                     try:

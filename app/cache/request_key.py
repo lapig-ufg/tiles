@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api import imagery, layers
+from app.cache.keys import SeasonKeys
 from app.modules.bdc.offline_tiles import tile_key
 from app.modules.bdc.service import validate_render_request
 
@@ -23,6 +24,7 @@ _BDC = re.compile(r"bdc/tiles/([^/]+)/([^/]+)/([0-9]{1,2})/([0-9]{1,8})/([0-9]{1
 class CachedImage:
     store: Literal["hybrid", "bdc"]
     keys: tuple[str, ...]  # A canônica primeiro; depois as legadas, na ordem em que a rota as lê.
+    season: SeasonKeys | None = None  # Onde a rota procura a imagem da estação antes de gerá-la.
 
 
 # Os modelos repetem os parâmetros, padrões e limites das assinaturas das rotas.
@@ -91,7 +93,7 @@ async def _mosaic(layer, x, y, z, query) -> CachedImage | None:
         return None
     mosaic = await layers.mosaic_request(layer, x, y, z, params.period, params.year, params.month,
                                          params.visparam, composite)
-    return CachedImage("hybrid", (mosaic.keys.png, *mosaic.keys.legacy_pngs))
+    return CachedImage("hybrid", (mosaic.keys.png, *mosaic.keys.legacy_pngs), mosaic.keys.season)
 
 
 async def _sentinel_visualization(name: str) -> bool:

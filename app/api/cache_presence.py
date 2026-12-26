@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app.cache.cache import aexpires_at
+from app.cache.cache import aexpires_at, aseason_key
 from app.cache.request_key import CachedImage, cached_image
 from app.core.config import logger
 from app.modules.bdc.offline_tiles import read_expiry
@@ -43,6 +43,8 @@ async def _expiry(image: CachedImage, bdc_slots: asyncio.Semaphore) -> float | N
             expiry = await aexpires_at(key)
         if expiry is not None:
             return expiry
+    if image.season and (key := await aseason_key(image.season)):
+        return await aexpires_at(key)
     return None
 
 

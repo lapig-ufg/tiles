@@ -27,6 +27,9 @@ class Cache:
     async def tile_lock(self, key):
         yield True
 
+    async def adopt_season(self, key, season):
+        return False
+
     async def get_meta(self, key):
         return self.data.get(key)
 

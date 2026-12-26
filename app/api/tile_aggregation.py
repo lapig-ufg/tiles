@@ -90,6 +90,8 @@ async def _fetch_tile(layer, x, y, z, year, month, period, visparam, mode):
     )
     for key in (keys.png, *keys.legacy_pngs):
         data = await tile_cache.get_png(key)
+        if not data and key == keys.png and keys.season and await tile_cache.adopt_season(key, keys.season):
+            data = await tile_cache.get_png(key)
         if data:
             return data
     raise HTTPException(409, "Recorte indisponível. Prepare a camada antes de agregar.")
