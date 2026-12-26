@@ -32,6 +32,10 @@
   ACL no volume, `chgrp -R 10001 <pasta> && chmod -R g+rX <pasta>`
 - [ ] Redis/Valkey acessível (já existe — usado para coordenação do pool)
 - [ ] MongoDB com `vis_params` populado (já existe)
+- [ ] MongoDB na versão 4.4 ou mais recente, exigida pelo `pymongo` instalado. Conferir com
+  `db.version()` no `mongosh`; em versão anterior, os serviços não se conectam ao banco
+- [ ] Pasta das evidências do Brazil Data Cube legível pelo usuário 10001: repetir a conferência das contas em
+  `/glusterfs/aplications/services/tiles/bdc-evidence`
 
 ## Passo a passo
 
