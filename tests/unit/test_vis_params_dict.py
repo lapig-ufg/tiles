@@ -85,3 +85,24 @@ async def test_landsat_no_dicionario_geral_sem_gamma_none(manager):
     vis = result["landsat-tvi-ndvi"]["visparam"]["LANDSAT/LC08/C02/T1_L2"]
     assert "gamma" not in vis
     assert vis["index"]["bands"] == ["SR_B5", "SR_B4"]
+
+
+@pytest.mark.asyncio
+async def test_dicionario_e_montado_uma_vez_por_carga(manager):
+    first = await vis_params_db.get_visparams_dict()
+    assert await vis_params_db.get_visparams_dict() is first
+
+
+@pytest.mark.asyncio
+async def test_recarga_do_catalogo_refaz_o_dicionario(manager, monkeypatch):
+    before = await vis_params_db.get_visparams_dict()
+    assert "tvi-rgb" in before
+
+    async def reload():
+        manager._cache["tvi-ndvi"] = _doc_s2_ndvi()
+        manager._initialized = True
+
+    monkeypatch.setattr(manager, "initialize", reload)
+    await manager.refresh_cache()
+    after = await vis_params_db.get_visparams_dict()
+    assert set(after) == {"tvi-ndvi"}
