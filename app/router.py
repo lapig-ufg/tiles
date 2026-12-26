@@ -1,4 +1,4 @@
-from .api import layers, timeseries, timeseries_ndwi, tile_aggregation, cache, cache_presence, vis_params, capabilities, tasks, admin, imagery, gee_admin, explore
+from .api import layers, timeseries, timeseries_ndwi, tile_aggregation, cache, cache_presence, vis_params, capabilities, tasks, admin, imagery, gee_admin, explore, tile_grant
 
 
 def created_routes(app):
@@ -18,6 +18,9 @@ def created_routes(app):
     # Rota para agregação de tiles - OCULTA DA DOCUMENTAÇÃO
     app.include_router(tile_aggregation.router, prefix="/api", tags=["Aggregation"], include_in_schema=False)
     
+    # Consulta do tiles-edge - OCULTA DA DOCUMENTAÇÃO
+    app.include_router(tile_grant.router, include_in_schema=False)
+
     # Só a conta de serviço - OCULTA DA DOCUMENTAÇÃO
     app.include_router(explore.router, prefix="/api/explore", include_in_schema=False)
 

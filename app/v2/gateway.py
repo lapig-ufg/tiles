@@ -23,7 +23,7 @@ READ = {
         r"layers/(landsat|s2_harmonized)/[^/]+/[^/]+/[^/]+"
         r"|imagery/[^/]+/catalog|imagery/[^/]+/[^/]+/[^/]+/[^/]+"
         r"|timeseries/(ndwi/)?(landsat|modis|sentinel2)/[^/]+/[^/]+"
-        r"|capabilities/"
+        r"|capabilities/|tile-grant"
         r"|bdc/(health|collections|search|best-images)"
         r"|bdc/items/[^/]+/[^/]+|bdc/tiles/[^/]+/[^/]+/[^/]+/[^/]+/[^/]+"
         r"|bdc/selection-jobs/[^/]+"
@@ -45,6 +45,7 @@ class Principal:
     subject: str
     admin: bool
     service: bool = False
+    expires_at: float = 0
 
 
 def _names(raw: str) -> tuple[str, ...]:
@@ -154,7 +155,8 @@ class KeycloakGateway:
             if scope["method"] == "POST" and re.fullmatch(EXPLORE, path):
                 headers = {**headers, "X-Error-Reason": NOT_SERVICE_ACCOUNT}
             raise HTTPException(403, "Operação restrita à administração", headers=headers)
-        return Principal(claims["azp"], subject, admin, own_account and claims["azp"] in self.config.services)
+        return Principal(claims["azp"], subject, admin,
+                         own_account and claims["azp"] in self.config.services, int(claims["exp"]))
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] == "lifespan":
