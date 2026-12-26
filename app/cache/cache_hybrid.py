@@ -58,6 +58,8 @@ TILE_SUFFIX = re.compile(r"/(\d+)/(\d+)_(\d+)\.png$")
 
 class HybridTileCache:
 
+    REDIS_CONNECTIONS = 100
+
     def __init__(
         self,
         redis_url: str = "redis://valkey:6379",
@@ -84,6 +86,8 @@ class HybridTileCache:
         self.LOCK_POLL_INTERVAL = 0.1
 
         self._redis_pool = None
+        # O pool recusa quem passa do limite, e a recusa se confunde com imagem ausente.
+        self._redis_semaphore = asyncio.Semaphore(self.REDIS_CONNECTIONS)
         self._s3_client = None
         self._s3_ctx = None
         self._s3_lock = asyncio.Lock()
@@ -179,7 +183,7 @@ class HybridTileCache:
             if self._closed:
                 raise RuntimeError("Cache encerrado")
             self._redis_pool = redis.ConnectionPool.from_url(
-                self.redis_url, max_connections=100, decode_responses=False,
+                self.redis_url, max_connections=self.REDIS_CONNECTIONS, decode_responses=False,
                 socket_connect_timeout=2, socket_timeout=2,
             )
             try:
@@ -205,11 +209,12 @@ class HybridTileCache:
         """Context manager para conexão Redis"""
         if self._redis_pool is None:
             await self._auto_init()
-        client = redis.Redis(connection_pool=self._redis_pool)
-        try:
-            yield client
-        finally:
-            await client.aclose()
+        async with self._redis_semaphore:
+            client = redis.Redis(connection_pool=self._redis_pool)
+            try:
+                yield client
+            finally:
+                await client.aclose()
 
     @asynccontextmanager
     async def tile_lock(self, key: str):
