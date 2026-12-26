@@ -107,6 +107,29 @@ def test_cached_metadata_does_not_require_sas(cache):
     transport.json.assert_called_once_with(url)
 
 
+def test_metadados_so_em_xml_na_origem(cache):
+    from app.modules.stac.admission import Spacing
+    from app.modules.stac.catalog import AZURE
+    from app.modules.stac.errors import Missing
+    from app.modules.stac.storage import CatalogCache
+
+    found = {'LANDSAT_METADATA_FILE': {'PRODUCT_CONTENTS': {'LANDSAT_PRODUCT_ID': 'product'}}}
+    transport = Mock()
+    catalog = CatalogCache(transport, cache.redis)
+    # A cota da origem costuma adiar o segundo pedido: a tentativa seguinte parte do XML.
+    transport.json.side_effect = [Missing(), Spacing(2), found]
+    with pytest.raises(Spacing):
+        catalog.json(AZURE + 'product_MTL.json')
+    assert catalog.json(AZURE + 'product_MTL.json') == found
+    assert catalog.json(AZURE + 'product_MTL.json') == found
+    assert [call.args[0].rsplit('_', 1)[1] for call in transport.json.call_args_list] == [
+        'MTL.json', 'MTL.xml', 'MTL.xml',
+    ]
+    transport.json.side_effect = Missing()
+    with pytest.raises(Missing):
+        catalog.json(AZURE + 'outro_MTL.json')
+
+
 def test_regional_deduplication_and_publication_failure(client, store, monkeypatch):
     from app.tasks.cache_operations import prepare_stac_region
 

@@ -12,8 +12,8 @@ from app.cache.sync_lock import sync_tile_lock
 from app.core.config import settings
 from app.modules.bdc.transport import RangeBridge
 
-from .catalog import surface_assets
-from .errors import Deferred, Prepare, Unavailable
+from .catalog import AZURE, surface_assets
+from .errors import Deferred, Missing, Prepare, Unavailable
 
 # A última verificação e a publicação precisam ocorrer na mesma operação.
 _PUBLISH = """
@@ -84,6 +84,25 @@ class CatalogCache:
     def signed_metadata(self, url, sign):
         return self.json(url, sign=sign)
 
+    def _landsat_metadata(self, url, key, sign):
+        """A Planetary Computer guarda parte das cenas de 2021 a 2023 sem o MTL.json, só com o MTL.xml.
+
+        A ausência fica registrada: a cota pode adiar o segundo pedido, e a tentativa seguinte
+        precisa partir do XML para avançar.
+        """
+        def read(address):
+            return self.transport.json(sign(self, address) if sign else address)
+
+        absent = key + ':xml'
+        if not self.redis.exists(absent):
+            try:
+                return read(url)
+            except Missing:
+                if not url.startswith(AZURE):
+                    raise
+                self.redis.set(absent, 1, ex=86400)
+        return read(url.removesuffix('.json') + '.xml')
+
     def json(self, url, params=None, headers=None, *, sign=None):
         target = urlsplit(url)
         if target.path.endswith('_MTL.json') and target.hostname in {
@@ -93,7 +112,7 @@ class CatalogCache:
             key = 'stac:mtl:' + fingerprint([target.hostname, target.path])
 
             def product_id():
-                metadata = self.transport.json(sign(self, url) if sign else url)
+                metadata = self._landsat_metadata(url, key, sign)
                 return metadata['LANDSAT_METADATA_FILE']['PRODUCT_CONTENTS']['LANDSAT_PRODUCT_ID']
 
             product = remember(self.redis, key, 86400, product_id)

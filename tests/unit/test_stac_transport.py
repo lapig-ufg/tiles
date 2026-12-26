@@ -80,6 +80,23 @@ def test_invalid_ranges_stop_before_body(store, response, status):
     transport.HTTPSConnection.assert_called_once()
 
 
+@pytest.mark.parametrize('body', [b'<LANDSAT_METADATA_FILE/>', b'<LANDSAT_PRODUCT_ID>../x</LANDSAT_PRODUCT_ID>'])
+def test_metadados_landsat_em_xml(store, response, body):
+    url = BLOB.replace('a.tif', 'a_MTL.xml')
+    product = 'LC08_L2SP_222071_20211201_20211209_02_T1'
+    level1 = product.replace('L2SP', 'L1TP')
+    response.read1.side_effect = [
+        ''.join(f'<LANDSAT_PRODUCT_ID>{name}</LANDSAT_PRODUCT_ID>' for name in (product, level1)).encode(), b'',
+    ]
+    assert transport.Transport(store, True).json(url) == {
+        'LANDSAT_METADATA_FILE': {'PRODUCT_CONTENTS': {'LANDSAT_PRODUCT_ID': product}}
+    }
+    store.flushall()
+    response.read1.side_effect = [body, b'']
+    with pytest.raises(Unavailable):
+        transport.Transport(store, True).json(url)
+
+
 def test_truncated_at_eof(store, response):
     response.status = 206
     response.headers.update({'Content-Range': 'bytes 1-2/3', 'ETag': '"v1"'})

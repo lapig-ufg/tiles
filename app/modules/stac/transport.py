@@ -110,7 +110,13 @@ class CdseError(Unavailable):
         self.code = code
 
 
-def _receive(response, lease, method, interval, etag, limit, deadline):
+def _landsat_metadata(data):
+    # O produto entregue é o primeiro identificador; os demais descrevem o processamento de origem.
+    product = re.search(rb'<LANDSAT_PRODUCT_ID>([A-Z0-9_]+)</LANDSAT_PRODUCT_ID>', data)
+    return {'LANDSAT_METADATA_FILE': {'PRODUCT_CONTENTS': {'LANDSAT_PRODUCT_ID': product[1].decode()}}}
+
+
+def _receive(response, lease, method, interval, etag, limit, deadline, decode=None):
     status, headers = response.status, response.headers
     if status in (429, 503):
         lease.pause(_retry_after(headers.get('Retry-After')))
@@ -162,7 +168,7 @@ def _receive(response, lease, method, interval, etag, limit, deadline):
         or (length is None and not interval and len(data) == limit)
     ):
         raise Unavailable()
-    return bytes(data) if interval else json.loads(data)
+    return bytes(data) if interval else (decode or json.loads)(data)
 
 
 class Transport:
@@ -185,7 +191,8 @@ class Transport:
             if url.startswith('https://planetarycomputer.microsoft.com/api/sas/v1/token/')
             else MIB // 2
         )
-        return self._request('GET', url, headers, limit)
+        decode = _landsat_metadata if urlsplit(url).path.endswith('_MTL.xml') else None
+        return self._request('GET', url, headers, limit, decode=decode)
 
     def head(self, url, headers=None):
         if _route(url)[1:] == ('cdse', 'default'):
@@ -208,7 +215,8 @@ class Transport:
         return self._request('GET', url, {'Range': 'bytes=0-0'}, 4096, (0, 0), check_cdse=True, metadata=True)
 
     def _request(
-        self, method, url, headers, size, interval=None, etag=None, *, check_cdse=False, metadata=False
+        self, method, url, headers, size, interval=None, etag=None, *,
+        check_cdse=False, metadata=False, decode=None,
     ):
         try:
             parsed, origin, region = _route(url)
@@ -254,7 +262,7 @@ class Transport:
                                         code = 'Unknown'
                                     raise CdseError(status, code)
                                 result = _receive(
-                                    response, lease, method, interval, etag, size, self.deadline
+                                    response, lease, method, interval, etag, size, self.deadline, decode
                                 )
                                 if metadata:
                                     revision = response.headers.get('ETag')
