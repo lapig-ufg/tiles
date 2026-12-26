@@ -57,4 +57,103 @@ def test_limpeza_preserva_o_controle_do_earth_engine(monkeypatch):
         await cleanup_tasks._cleanup_redis_entries(stats, found)
         return sorted(await redis.keys("*"))
 
-    assert asyncio.run(scenario()) == [b"gee:admission:policy", b"gee:sa:assignments:w1", b"tile:vigente"]
+    assert asyncio.run(scenario()) == [b"gee:admission:policy", b"gee:sa:assignments:w1", b"tile:vencendo",
+                                       b"tile:vigente"]
+
+
+def test_objeto_ainda_valido_sem_indice_nao_e_orfao(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from app.tasks import cleanup_tasks
+
+    now = datetime.now(timezone.utc)
+    valid, expired = str(now.timestamp() + 3600), str(now.timestamp() - 1)
+    objects = {
+        "tiles/aa/indexado": (now, {"expires_at": expired}),
+        "tiles/aa/valido": (now, {"expires_at": valid}),
+        "tiles/aa/vencido": (now, {"expires_at": expired}),
+        "tiles/aa/sem-data-recente": (now - timedelta(days=364), {}),
+        "tiles/aa/sem-data-antigo": (now - timedelta(days=401), {}),
+        "tiles/aa/ilegivel": (now - timedelta(days=90), {"expires_at": "x"}),
+        "bdc/outro": (now - timedelta(days=900), {}),
+    }
+
+    class S3:
+        async def head_object(self, Bucket, Key):
+            return {"Metadata": objects[Key][1]}
+
+    async def scenario():
+        redis = fakeredis.FakeAsyncRedis()
+
+        @asynccontextmanager
+        async def connection():
+            yield redis
+
+        monkeypatch.setattr(cleanup_tasks.tile_cache, "_get_redis", connection)
+        await redis.set("tile:indexado", "1")
+        return [key for key, (modified, _) in objects.items()
+                if await cleanup_tasks._is_orphaned_object(S3(), {"Key": key, "LastModified": modified})]
+
+    assert asyncio.run(scenario()) == ["tiles/aa/vencido", "tiles/aa/sem-data-antigo"]
+
+
+def test_limpeza_de_pontos_so_alcanca_os_tiles_pedidos(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from app.cache.cache_hybrid import HybridTileCache
+
+    wanted, neighbour = (f"landsat_WET_2020_0_x/6g/12/5_{y}.png" for y in (7, 70))
+
+    async def scenario():
+        cache = HybridTileCache()
+        redis = fakeredis.FakeAsyncRedis()
+
+        @asynccontextmanager
+        async def connection():
+            yield redis
+
+        monkeypatch.setattr(cache, "_get_redis", connection)
+        remove = AsyncMock()
+        monkeypatch.setattr(cache, "_batch_delete_from_s3", remove)
+        for key in (wanted, neighbour):
+            await redis.hset("tile:" + key, "s3_key", "tiles/aa/" + key)
+            cache._update_local_cache(key, b"x")
+        assert await cache.clear_tiles({(12, 5, 7)}) == 1
+        remove.assert_awaited_once_with(["tiles/aa/" + wanted])
+        return list(cache.local_cache), await redis.keys("*")
+
+    assert asyncio.run(scenario()) == ([neighbour], [("tile:" + neighbour).encode()])
+
+
+def test_preparo_da_mesma_campanha_nao_comeca_duas_vezes(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from app.api import cache as routes
+
+    campaign = {"_id": "c", "visParamsEnable": ["a"]}
+    queued = []
+
+    class Campaigns:
+        find_one = AsyncMock(return_value=campaign)
+        update_one = AsyncMock()
+
+        async def find_one_and_update(self, query, change):
+            assert query["_id"] == "c"
+            if campaign.get("caching_status") == "in_progress":
+                return None
+            campaign.update(change["$set"])
+            return campaign
+
+    points = SimpleNamespace(count_documents=AsyncMock(return_value=3))
+    monkeypatch.setattr(routes, "get_campaigns_collection", AsyncMock(return_value=Campaigns()))
+    monkeypatch.setattr(routes, "get_points_collection", AsyncMock(return_value=points))
+    monkeypatch.setattr(routes.cache_campaign, "delay",
+                        lambda *args, **kwargs: queued.append(args) or SimpleNamespace(id="t"))
+    request = routes.CacheCampaignRequest(campaign_id="c")
+
+    async def scenario():
+        return [(await routes.start_campaign_cache(request)).status for _ in range(2)]
+
+    assert asyncio.run(scenario()) == ["started", "already_running"]
+    assert len(queued) == 1

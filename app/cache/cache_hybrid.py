@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import math
+import re
 import time
 import uuid
 from collections import OrderedDict
@@ -41,6 +42,7 @@ return 0
 
 # Acima disso a entrada é uma miniatura, não uma peça: poucas bastariam para esvaziar o cache local.
 LOCAL_LARGE_ENTRY_BYTES = 512 * 1024
+TILE_SUFFIX = re.compile(r"/(\d+)/(\d+)_(\d+)\.png$")
 
 
 class HybridTileCache:
@@ -796,9 +798,36 @@ class HybridTileCache:
         """Remove todo o cache de um ano específico"""
         return await self.delete_by_pattern(f"*_{year}_")
 
-    async def clear_cache_by_point(self, x: int, y: int, z: int) -> int:
-        """Remove cache de um tile específico"""
-        return await self.delete_by_pattern(f"*/{z}/{x}_{y}")
+    async def clear_tiles(self, tiles: set[tuple[int, int, int]]) -> int:
+        """Remove as imagens dos tiles (z, x, y) em uma só varredura do índice."""
+        def wanted(key: str) -> bool:
+            match = TILE_SUFFIX.search(key)
+            return match is not None and tuple(map(int, match.groups())) in tiles
+
+        deleted = 0
+        async with self._get_redis() as r:
+            batch = []
+            async for raw in r.scan_iter(match="tile:*", count=1000):
+                if wanted(raw.decode()):
+                    batch.append(raw)
+                if len(batch) >= 500:
+                    deleted += await self._delete_tiles(r, batch)
+                    batch = []
+            deleted += await self._delete_tiles(r, batch)
+        for key in [key for key in self.local_cache if wanted(key)]:
+            self._remove_local(key)
+        return deleted
+
+    async def _delete_tiles(self, r, keys: list[bytes]) -> int:
+        if not keys:
+            return 0
+        async with r.pipeline(transaction=False) as pipeline:
+            for key in keys:
+                pipeline.hget(key, "s3_key")
+            objects = [value.decode() for value in await pipeline.execute() if value]
+        # Sem o objeto, uma falha no meio não deixa imagem que a leitura recuperaria do bucket.
+        await self._batch_delete_from_s3(objects)
+        return await r.delete(*keys)
 
     async def close(self):
         """Interrompe novas admissões e drena uploads antes de fechar os clientes."""

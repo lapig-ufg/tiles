@@ -3,7 +3,7 @@ Unified Cache Management API
 Combines all cache-related endpoints in a single, organized module
 """
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal, Optional, Dict, Any, List
 from uuid import UUID
 
@@ -20,11 +20,14 @@ from app.core.auth import SuperAdminRequired, from_foreign_page, password_matche
 from app.core.config import logger, settings
 from app.core.mongodb import get_points_collection, get_campaigns_collection
 from app.tasks.cache_operations import (
-    cache_point, cache_campaign, cache_validate,
+    _get_point_tiles, cache_point, cache_campaign, cache_validate,
     cache_warm_tile, cache_warm_from_tiles_json,
 )
 from app.tasks.celery_app import celery_app
-from app.tasks.cleanup_tasks import cleanup_expired_cache
+from app.tasks.cleanup_tasks import cleanup_analyze_usage, cleanup_expired_cache
+
+# Uma preparação interrompida não conclui a situação da campanha; depois disso, outra pode começar.
+CACHING_ABANDONED_AFTER = timedelta(hours=24)
 
 router = APIRouter(
     prefix="/api/cache",
@@ -265,7 +268,7 @@ async def clear_cache(
             deleted_count = await tile_cache.delete_by_pattern(pattern)
         elif x is not None and y is not None and z is not None:
             # Clear specific tile
-            deleted_count = await tile_cache.clear_cache_by_point(x, y, z)
+            deleted_count = await tile_cache.clear_tiles({(z, x, y)})
         elif layer and year:
             # Clear specific layer and year
             deleted_count = await tile_cache.delete_by_pattern(f"{layer}_*_{year}_")
@@ -524,7 +527,14 @@ async def start_campaign_cache(request: CacheCampaignRequest) -> CacheStatusResp
             )
         
         # Check if already caching
-        if campaign.get("caching_in_progress", False):
+        reserved = await campaigns_collection.find_one_and_update(
+            {"_id": request.campaign_id, "$or": [
+                {"caching_status": {"$ne": "in_progress"}},
+                {"caching_started_at": {"$lt": datetime.now() - CACHING_ABANDONED_AFTER}},
+            ]},
+            {"$set": {"caching_status": "in_progress", "caching_started_at": datetime.now()}},
+        )
+        if not reserved:
             return CacheStatusResponse(
                 status="already_running",
                 message=f"Campaign {request.campaign_id} is already being cached",
@@ -545,7 +555,12 @@ async def start_campaign_cache(request: CacheCampaignRequest) -> CacheStatusResp
             optimal_batch_size = max(request.batch_size // 2, 10)  # Smaller batches for small campaigns
         
         # Start optimized cache task (cache_campaign já possui todas as otimizações)
-        task = cache_campaign.delay(request.campaign_id, optimal_batch_size, tvi_campaign_id=request.tvi_campaign_id)
+        try:
+            task = cache_campaign.delay(request.campaign_id, optimal_batch_size, tvi_campaign_id=request.tvi_campaign_id)
+        except Exception:
+            await campaigns_collection.update_one(
+                {"_id": request.campaign_id}, {"$set": {"caching_status": campaign.get("caching_status")}})
+            raise
         
         # Estimate processing time
         tiles_per_point = len(campaign.get("visParamsEnable", [])) * (campaign.get("finalYear", 2024) - campaign.get("initialYear", 2020) + 1) * 3  # 3 zoom levels
@@ -590,11 +605,13 @@ async def get_point_cache_status(point_id: str) -> CacheStatusResponse:
     Protected endpoint - requires super-admin authentication.
     """
     try:
-        result = cache_validate.delay(point_id=point_id)
-        status_data = result.get(timeout=10)
-        
-        if "error" in status_data:
-            raise HTTPException(status_code=404, detail=status_data["error"])
+        points_collection = await get_points_collection()
+        point = await points_collection.find_one(
+            {"_id": point_id}, {"cached": 1, "cachedAt": 1, "cachedBy": 1, "cacheStats": 1})
+        if not point:
+            raise HTTPException(status_code=404, detail=f"Point {point_id} not found")
+        status_data = {"point_id": point_id, "cached": bool(point.pop("cached", False)),
+                       **{name: value for name, value in point.items() if name != "_id"}}
         
         return CacheStatusResponse(
             status="success",
@@ -618,7 +635,7 @@ async def get_campaign_cache_status(campaign_id: str) -> CacheStatusResponse:
     try:
         # Get cache status from Celery task
         result = cache_validate.delay(campaign_id=campaign_id)
-        status_data = result.get(timeout=10)
+        status_data = await asyncio.to_thread(result.get, timeout=10)
         
         if "error" in status_data:
             raise HTTPException(status_code=404, detail=status_data["error"])
@@ -630,7 +647,7 @@ async def get_campaign_cache_status(campaign_id: str) -> CacheStatusResponse:
         if campaign:
             # Merge campaign progress data
             status_data.update({
-                "caching_in_progress": campaign.get("caching_in_progress", False),
+                "caching_in_progress": campaign.get("caching_status") == "in_progress",
                 "caching_started_at": campaign.get("caching_started_at"),
                 "last_point_cached_at": campaign.get("last_point_cached_at"),
                 "caching_completed_at": campaign.get("caching_completed_at"),
@@ -651,6 +668,11 @@ async def get_campaign_cache_status(campaign_id: str) -> CacheStatusResponse:
     except Exception as e:
         logger.exception(f"Error getting campaign cache status: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+def _point_tiles(lon: float, lat: float) -> set[tuple[int, int, int]]:
+    """Tiles (z, x, y) que contêm o ponto nos níveis usados pela inspeção."""
+    return {(tile["z"], tile["x"], tile["y"]) for tile in _get_point_tiles(lat, lon, [12, 13, 14])}
+
 
 @router.delete("/point/{point_id}")
 async def clear_point_cache(point_id: str) -> CacheStatusResponse:
@@ -674,18 +696,7 @@ async def clear_point_cache(point_id: str) -> CacheStatusResponse:
         # Clear actual cache entries from Redis and S3
         deleted_count = 0
         if lon is not None and lat is not None:
-            # Clear cache for all zoom levels and years for this point
-            # Pattern: layer_year_zoom/z/x_y
-            # We need to clear all tiles that contain this point
-            for z in [12, 13, 14]:  # Common zoom levels for points
-                # Convert lat/lon to tile coordinates
-                import math
-                n = 2.0 ** z
-                x = int((lon + 180.0) / 360.0 * n)
-                y = int((1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0 * n)
-                
-                # Clear tiles for this point at this zoom level
-                deleted_count += await tile_cache.clear_cache_by_point(x, y, z)
+            deleted_count = await tile_cache.clear_tiles(_point_tiles(lon, lat))
         
         # Update point status
         await points_collection.update_one(
@@ -734,27 +745,12 @@ async def clear_campaign_cache(campaign_id: str) -> CacheStatusResponse:
         if not campaign:
             raise HTTPException(status_code=404, detail=f"Campaign {campaign_id} not found")
         
-        # Get all points in the campaign
         points_collection = await get_points_collection()
-        points = await points_collection.find({"campaign": campaign_id}).to_list(None)
-        
-        # Clear actual cache entries from Redis and S3 for each point
-        total_deleted = 0
-        for point in points:
-            lon = point.get("lon")
-            lat = point.get("lat")
-            
-            if lon is not None and lat is not None:
-                # Clear cache for all zoom levels for this point
-                for z in [12, 13, 14]:
-                    # Convert lat/lon to tile coordinates
-                    import math
-                    n = 2.0 ** z
-                    x = int((lon + 180.0) / 360.0 * n)
-                    y = int((1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0 * n)
-                    
-                    # Clear tiles for this point at this zoom level
-                    total_deleted += await tile_cache.clear_cache_by_point(x, y, z)
+        tiles = set()
+        async for point in points_collection.find({"campaign": campaign_id}, {"lon": 1, "lat": 1}):
+            if point.get("lon") is not None and point.get("lat") is not None:
+                tiles |= _point_tiles(point["lon"], point["lat"])
+        total_deleted = await tile_cache.clear_tiles(tiles) if tiles else 0
         
         # Update all points status
         result = await points_collection.update_many(
@@ -1071,10 +1067,10 @@ async def analyze_cache_age() -> Dict[str, Any]:
     """
     try:
         # Schedule analysis task
-        task = analyze_cache_age_distribution.delay()
+        task = cleanup_analyze_usage.delay()
         
         # Wait for result (this is usually fast)
-        result = task.get(timeout=30)
+        result = await asyncio.to_thread(task.get, timeout=30)
         
         return {
             "status": "success",

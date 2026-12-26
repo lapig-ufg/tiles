@@ -3,6 +3,7 @@ Cleanup and maintenance tasks
 Handles cache cleanup, orphaned object removal, and optimization
 """
 import asyncio
+import time
 from collections import defaultdict
 from datetime import datetime
 from typing import Dict, Any, List, Optional
@@ -17,6 +18,8 @@ from app.tasks.celery_app import celery_app
 
 
 CACHE_PREFIXES = ("tile:", "meta:")
+# Objetos gravados sem data de validade: a maior validade das imagens é de um ano, com folga.
+UNDATED_OBJECT_AGE = 400 * 86400
 
 
 class CleanupStats:
@@ -165,7 +168,7 @@ def cleanup_orphaned_objects(self, bucket_prefix: Optional[str] = None,
                     stats["scanned"] += 1
                     s3_key = obj['Key']
 
-                    if await _is_orphaned_object(s3_key):
+                    if await _is_orphaned_object(s3, obj):
                         orphaned_objects.append({
                             'Key': s3_key,
                             'Size': obj['Size']
@@ -327,7 +330,7 @@ def cleanup_optimize_cache() -> Dict[str, Any]:
 # Helper functions
 async def _find_expired_redis_keys(stats: CleanupStats, 
                                   max_items: Optional[int] = None) -> Dict[str, List[str]]:
-    """Find Redis keys that are expired or near expiration"""
+    """Chaves sem prazo de validade; as demais o Redis remove sozinho no vencimento."""
     expired_keys = {
         "tile": [],
         "meta": []
@@ -347,15 +350,11 @@ async def _find_expired_redis_keys(stats: CleanupStats,
             processed += 1
             ttl = await r.ttl(key)
             
-            # Check for anomalies or near-expiration
             if ttl == -1:  # No TTL set (shouldn't happen)
                 stats.redis_expired += 1
                 _categorize_key(key_str, expired_keys)
-            elif 0 <= ttl < 86400:  # Expiring within 24 hours
-                stats.redis_expired += 1
-                _categorize_key(key_str, expired_keys)
     
-    logger.info(f"Found {stats.redis_expired} expired/expiring Redis keys")
+    logger.info(f"Found {stats.redis_expired} Redis keys without expiration")
     return expired_keys
 
 
@@ -391,7 +390,7 @@ async def _find_orphaned_s3_objects(stats: CleanupStats,
                 checked += 1
                 s3_key = obj['Key']
 
-                if s3_key in s3_keys_to_check or await _is_orphaned_object(s3_key):
+                if s3_key in s3_keys_to_check or await _is_orphaned_object(s3, obj):
                     orphaned_objects.append({
                         'Key': s3_key,
                         'Size': obj['Size'],
@@ -499,19 +498,23 @@ def _categorize_key(key: str, expired_keys: Dict[str, List[str]]):
         expired_keys["meta"].append(key)
 
 
-async def _is_orphaned_object(s3_key: str) -> bool:
-    """Check if S3 object is orphaned"""
-    # Extract metadata key from S3 key
-    if s3_key.startswith('tiles/'):
-        parts = s3_key.split('/', 2)
-        if len(parts) == 3:
-            tile_key = parts[2]
-            
-            async with tile_cache._get_redis() as r:
-                exists = await r.exists(f"tile:{tile_key}")
-                return not exists
-    
-    return False
+async def _is_orphaned_object(s3, obj: Dict[str, Any]) -> bool:
+    """
+    A falta do índice não basta: a leitura recupera do bucket a imagem ainda válida. Vale a validade
+    gravada no objeto e, nos antigos, que não a têm, a idade.
+    """
+    parts = obj['Key'].split('/', 2)
+    if parts[0] != 'tiles' or len(parts) != 3:
+        return False
+    async with tile_cache._get_redis() as r:
+        if await r.exists(f"tile:{parts[2]}"):
+            return False
+    head = await s3.head_object(Bucket=tile_cache.s3_bucket, Key=obj['Key'])
+    metadata = head.get('Metadata', {})
+    if 'expires_at' in metadata:
+        expiry = tile_cache._expires_at(metadata['expires_at'])
+        return expiry is not None and expiry <= time.time()
+    return time.time() - obj['LastModified'].timestamp() > UNDATED_OBJECT_AGE
 
 
 def _generate_recommendations(analysis: Dict[str, Any], 
