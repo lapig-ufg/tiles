@@ -58,7 +58,7 @@ async def verify_super_admin(credentials: HTTPBasicCredentials = Depends(securit
         users_collection = await get_users_collection()
         
         # Find users by username (pode haver múltiplos)
-        users_cursor = users_collection.find({"username": credentials.username})
+        users_cursor = users_collection.find({"username": credentials.username, "active": {"$ne": False}})
         users_list = await users_cursor.to_list(length=None)
         
         if not users_list:

@@ -57,6 +57,8 @@ async def set_cooldown(sa_name: str, seconds: int = 0):
     import time
 
     pool = _get_pool()
+    if sa_name not in pool._accounts:
+        raise HTTPException(404, "Conta de serviço desconhecida")
     metrics_key = pool._KEY_METRICS.format(sa_name)
 
     if seconds > 0:

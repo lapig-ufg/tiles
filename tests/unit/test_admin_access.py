@@ -29,7 +29,8 @@ def test_rotas_do_pool_exigem_administrador(monkeypatch, record, status):
     from app.api import gee_admin
 
     class Users:
-        def find(self, *_):
+        def find(self, query):
+            assert query["active"] == {"$ne": False}
             return self
 
         async def to_list(self, length=None):
@@ -137,7 +138,8 @@ def test_implantacao_nao_contem_credenciais():
 ])
 def test_credencial_do_navegador_so_vale_na_propria_origem(monkeypatch, headers, status):
     class Users:
-        def find(self, *_):
+        def find(self, query):
+            assert query["active"] == {"$ne": False}
             return self
 
         async def to_list(self, length=None):
