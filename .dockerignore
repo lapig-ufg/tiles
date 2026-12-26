@@ -12,6 +12,7 @@ cache/
 .service-accounts/
 k3s/
 tests/
+tiles-edge/
 docs/
 
 poc/

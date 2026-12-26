@@ -1,0 +1,2107 @@
+{
+ "cache_control": "public, max-age=2592000, immutable",
+ "expose_headers": "X-Response-Time, X-Cache-Status, Retry-After, X-Error-Reason, X-Cache, X-Render-Ms, X-Range-Requests, X-Origin-Bytes",
+ "origin_regex": "^https:\\/\\/(?:\\w+\\.)?lapig\\.iesa\\.ufg\\.br$|^https:\\/\\/lapig-ufg\\.github\\.io$",
+ "tiles": [
+  {
+   "url": "/api/layers/landsat/2900/4400/13?period=MONTH&year=2020&month=7&visparam=landsat-tvi-false&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2020_7_landsat-tvi-false_BEST_IMAGE/6vd/13/2900_4400.png"
+  },
+  {
+   "url": "/api/layers/landsat/2900/4400/13?period=WET&year=2020&visparam=landsat-tvi-true",
+   "key": "landsat_WET_2020_0_landsat-tvi-true_BEST_IMAGE/6vd/13/2900_4400.png"
+  },
+  {
+   "url": "/api/layers/landsat/2900/4400/13?period=DRY&year=1985&month=9&visparam=landsat-tvi-ndvi&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1985_0_landsat-tvi-ndvi_MOSAIC/6vd/13/2900_4400.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/2900/4400/13?period=WET&year=2024&month=2&visparam=tvi-red",
+   "key": "s2_harmonized_WET_2024_0_tvi-red/6vd/13/2900_4400.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/2900/4400/13?period=MONTH&year=2024&month=12&visparam=tvi-ndvi",
+   "key": "s2_harmonized_MONTH_2024_12_tvi-ndvi/6vd/13/2900_4400.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/0/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp0/6/0_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/1/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp0/6/0_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/31/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/80b/6/0_31.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/32/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/800/6/0_32.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/63/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/00b/6/0_63.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/0/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bph/6/1_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/1/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bph/6/1_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/31/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/80u/6/1_31.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/32/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/80h/6/1_32.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/63/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/00u/6/1_63.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/31/0/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/gzh/6/31_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/31/1/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/gzh/6/31_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/31/31/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/ebu/6/31_31.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/31/32/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/ebh/6/31_32.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/31/63/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/5bu/6/31_63.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/32/0/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/up0/6/32_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/32/1/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/up0/6/32_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/32/31/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/s0b/6/32_31.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/32/32/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/s00/6/32_32.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/32/63/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/h0b/6/32_63.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/16/0/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/fp0/6/16_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/16/1/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/fp0/6/16_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/16/31/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/d0b/6/16_31.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/16/32/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/d00/6/16_32.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/16/63/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/40b/6/16_63.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/63/0/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/zzh/6/63_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/63/1/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/zzh/6/63_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/63/31/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/xbu/6/63_31.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/63/32/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/xbh/6/63_32.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/63/63/6?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/pbu/6/63_63.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/0/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp0/8/0_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/1/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp0/8/0_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/127/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/800/8/0_127.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/128/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/800/8/0_128.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/255/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/00b/8/0_255.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/0/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp1/8/1_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/1/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp1/8/1_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/127/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/801/8/1_127.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/128/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/801/8/1_128.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/255/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/00c/8/1_255.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/127/0/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/gzp/8/127_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/127/1/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/gzp/8/127_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/127/127/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/ebp/8/127_127.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/127/128/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/ebp/8/127_128.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/127/255/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/5bz/8/127_255.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/128/0/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/up0/8/128_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/128/1/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/up0/8/128_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/128/127/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/s00/8/128_127.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/128/128/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/s00/8/128_128.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/128/255/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/h0b/8/128_255.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/64/0/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/fp0/8/64_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/64/1/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/fp0/8/64_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/64/127/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/d00/8/64_127.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/64/128/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/d00/8/64_128.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/64/255/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/40b/8/64_255.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/255/0/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/zzp/8/255_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/255/1/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/zzp/8/255_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/255/127/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/xbp/8/255_127.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/255/128/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/xbp/8/255_128.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/255/255/8?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/pbz/8/255_255.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/0/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp0/13/0_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/1/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp0/13/0_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/4095/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/800/13/0_4095.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/4096/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/800/13/0_4096.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/8191/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/00b/13/0_8191.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/0/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp0/13/1_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/1/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp0/13/1_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/4095/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/800/13/1_4095.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/4096/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/800/13/1_4096.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/8191/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/00b/13/1_8191.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/4095/0/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/gzp/13/4095_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/4095/1/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/gzp/13/4095_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/4095/4095/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/ebp/13/4095_4095.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/4095/4096/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/ebp/13/4095_4096.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/4095/8191/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/5bz/13/4095_8191.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/4096/0/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/up0/13/4096_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/4096/1/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/up0/13/4096_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/4096/4095/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/s00/13/4096_4095.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/4096/4096/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/s00/13/4096_4096.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/4096/8191/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/h0b/13/4096_8191.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/2048/0/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/fp0/13/2048_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/2048/1/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/fp0/13/2048_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/2048/4095/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/d00/13/2048_4095.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/2048/4096/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/d00/13/2048_4096.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/2048/8191/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/40b/13/2048_8191.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/8191/0/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/zzp/13/8191_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/8191/1/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/zzp/13/8191_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/8191/4095/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/xbp/13/8191_4095.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/8191/4096/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/xbp/13/8191_4096.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/8191/8191/13?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/pbz/13/8191_8191.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/0/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp0/18/0_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/1/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp0/18/0_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/131071/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/800/18/0_131071.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/131072/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/800/18/0_131072.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/0/262143/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/00b/18/0_262143.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/0/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp0/18/1_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/1/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/bp0/18/1_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/131071/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/800/18/1_131071.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/131072/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/800/18/1_131072.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/1/262143/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/00b/18/1_262143.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/131071/0/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/gzp/18/131071_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/131071/1/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/gzp/18/131071_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/131071/131071/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/ebp/18/131071_131071.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/131071/131072/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/ebp/18/131071_131072.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/131071/262143/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/5bz/18/131071_262143.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/131072/0/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/up0/18/131072_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/131072/1/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/up0/18/131072_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/131072/131071/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/s00/18/131072_131071.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/131072/131072/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/s00/18/131072_131072.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/131072/262143/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/h0b/18/131072_262143.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/65536/0/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/fp0/18/65536_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/65536/1/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/fp0/18/65536_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/65536/131071/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/d00/18/65536_131071.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/65536/131072/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/d00/18/65536_131072.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/65536/262143/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/40b/18/65536_262143.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/262143/0/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/zzp/18/262143_0.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/262143/1/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/zzp/18/262143_1.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/262143/131071/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/xbp/18/262143_131071.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/262143/131072/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/xbp/18/262143_131072.png"
+  },
+  {
+   "url": "/api/layers/s2_harmonized/262143/262143/18?period=DRY&year=2022&visparam=tvi-rgb",
+   "key": "s2_harmonized_DRY_2022_0_tvi-rgb/pbz/18/262143_262143.png"
+  },
+  {
+   "url": "/api/layers/landsat/56/220/8?period=DRY&year=2018&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2018_0_landsat-tvi-agri_MOSAIC/1f0/8/56_220.png"
+  },
+  {
+   "url": "/api/layers/landsat/52/25/7?period=DRY&year=2023&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2023_0_landsat-tvi-agri_MOSAIC/gm0/7/52_25.png"
+  },
+  {
+   "url": "/api/layers/landsat/3621/76/12?period=DRY&year=2025&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2025_0_landsat-tvi-agri_BEST_IMAGE/zp4/12/3621_76.png"
+  },
+  {
+   "url": "/api/layers/landsat/40319/89154/18?period=WET&year=2016&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2016_0_landsat-tvi-agri_BEST_IMAGE/c0z/18/40319_89154.png"
+  },
+  {
+   "url": "/api/layers/landsat/4372/3761/14?period=WET&year=1994&month=2&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1994_0_landsat-tvi-agri_MOSAIC/fhk/14/4372_3761.png"
+  },
+  {
+   "url": "/api/layers/landsat/11/12/9?period=WET&year=2019&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2019_0_landsat-tvi-agri_BEST_IMAGE/bnv/9/11_12.png"
+  },
+  {
+   "url": "/api/layers/landsat/133/122/8?period=MONTH&year=1987&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1987_7_landsat-tvi-agri_MOSAIC/s1m/8/133_122.png"
+  },
+  {
+   "url": "/api/layers/landsat/27866/16877/16?period=MONTH&year=2016&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2016_1_landsat-tvi-agri_BEST_IMAGE/g7s/16/27866_16877.png"
+  },
+  {
+   "url": "/api/layers/landsat/126661/75088/17?period=DRY&year=2013&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2013_0_landsat-tvi-agri_BEST_IMAGE/rer/17/126661_75088.png"
+  },
+  {
+   "url": "/api/layers/landsat/318/93/9?period=DRY&year=1991&month=6&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1991_0_landsat-tvi-agri_MOSAIC/uvr/9/318_93.png"
+  },
+  {
+   "url": "/api/layers/landsat/5101/94857/17?period=WET&year=1998&month=7&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1998_0_landsat-tvi-agri_BEST_IMAGE/0kc/17/5101_94857.png"
+  },
+  {
+   "url": "/api/layers/landsat/3114/149/13?period=DRY&year=1994&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1994_0_landsat-tvi-agri_MOSAIC/gp1/13/3114_149.png"
+  },
+  {
+   "url": "/api/layers/landsat/31279/12835/15?period=DRY&year=1992&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1992_0_landsat-tvi-agri_BEST_IMAGE/xwk/15/31279_12835.png"
+  },
+  {
+   "url": "/api/layers/landsat/124850/141030/18?period=WET&year=1999&month=12&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1999_0_landsat-tvi-agri_MOSAIC/7v9/18/124850_141030.png"
+  },
+  {
+   "url": "/api/layers/landsat/4417/14045/14?period=DRY&year=1996&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1996_0_landsat-tvi-agri_BEST_IMAGE/44j/14/4417_14045.png"
+  },
+  {
+   "url": "/api/layers/landsat/679/953/10?period=MONTH&year=2017&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2017_10_landsat-tvi-agri_BEST_IMAGE/j33/10/679_953.png"
+  },
+  {
+   "url": "/api/layers/landsat/11969/14389/14?period=DRY&year=1991&month=6&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1991_0_landsat-tvi-agri_MOSAIC/jcg/14/11969_14389.png"
+  },
+  {
+   "url": "/api/layers/landsat/1882/85/12?period=DRY&year=1989&month=2&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1989_0_landsat-tvi-agri_MOSAIC/gwv/12/1882_85.png"
+  },
+  {
+   "url": "/api/layers/landsat/126380/77823/17?period=DRY&year=2001&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2001_0_landsat-tvi-agri_MOSAIC/rdq/17/126380_77823.png"
+  },
+  {
+   "url": "/api/layers/landsat/314/511/12?period=MONTH&year=2007&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2007_11_landsat-tvi-agri_MOSAIC/bw5/12/314_511.png"
+  },
+  {
+   "url": "/api/layers/landsat/19430/27476/15?period=WET&year=1996&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1996_0_landsat-tvi-agri_BEST_IMAGE/hdr/15/19430_27476.png"
+  },
+  {
+   "url": "/api/layers/landsat/35/4/6?period=WET&year=2010&month=4&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2010_0_landsat-tvi-agri_MOSAIC/uqs/6/35_4.png"
+  },
+  {
+   "url": "/api/layers/landsat/471/427/11?period=WET&year=2010&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2010_0_landsat-tvi-agri_MOSAIC/cuf/11/471_427.png"
+  },
+  {
+   "url": "/api/layers/landsat/311/625/10?period=MONTH&year=1994&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1994_10_landsat-tvi-agri_BEST_IMAGE/63m/10/311_625.png"
+  },
+  {
+   "url": "/api/layers/landsat/814/6660/13?period=DRY&year=2001&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2001_0_landsat-tvi-agri_BEST_IMAGE/0fc/13/814_6660.png"
+  },
+  {
+   "url": "/api/layers/landsat/2015/1742/11?period=WET&year=2013&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2013_0_landsat-tvi-agri_MOSAIC/pf5/11/2015_1742.png"
+  },
+  {
+   "url": "/api/layers/landsat/36/62/6?period=WET&year=2024&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2024_0_landsat-tvi-agri_BEST_IMAGE/h90/6/36_62.png"
+  },
+  {
+   "url": "/api/layers/landsat/0/7/6?period=WET&year=1992&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1992_0_landsat-tvi-agri_BEST_IMAGE/bn2/6/0_7.png"
+  },
+  {
+   "url": "/api/layers/landsat/19/62/6?period=DRY&year=2003&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2003_0_landsat-tvi-agri_MOSAIC/43h/6/19_62.png"
+  },
+  {
+   "url": "/api/layers/landsat/120/176/8?period=WET&year=2019&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2019_0_landsat-tvi-agri_MOSAIC/5y0/8/120_176.png"
+  },
+  {
+   "url": "/api/layers/landsat/1467/346/11?period=WET&year=2026&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2026_0_landsat-tvi-agri_BEST_IMAGE/vtr/11/1467_346.png"
+  },
+  {
+   "url": "/api/layers/landsat/19/110/7?period=WET&year=1996&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1996_0_landsat-tvi-agri_BEST_IMAGE/14n/7/19_110.png"
+  },
+  {
+   "url": "/api/layers/landsat/2596/2302/12?period=DRY&year=1999&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1999_0_landsat-tvi-agri_BEST_IMAGE/mh4/12/2596_2302.png"
+  },
+  {
+   "url": "/api/layers/landsat/16588/30949/15?period=MONTH&year=2005&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2005_8_landsat-tvi-agri_MOSAIC/h11/15/16588_30949.png"
+  },
+  {
+   "url": "/api/layers/landsat/24/63/6?period=MONTH&year=1991&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1991_9_landsat-tvi-agri_BEST_IMAGE/50b/6/24_63.png"
+  },
+  {
+   "url": "/api/layers/landsat/668/3397/12?period=MONTH&year=2006&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2006_10_landsat-tvi-agri_BEST_IMAGE/169/12/668_3397.png"
+  },
+  {
+   "url": "/api/layers/landsat/1854/217/12?period=WET&year=1995&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1995_0_landsat-tvi-agri_MOSAIC/gwg/12/1854_217.png"
+  },
+  {
+   "url": "/api/layers/landsat/130173/235744/18?period=MONTH&year=1997&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1997_6_landsat-tvi-agri_BEST_IMAGE/5cx/18/130173_235744.png"
+  },
+  {
+   "url": "/api/layers/landsat/568/663/10?period=DRY&year=2001&month=2&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2001_0_landsat-tvi-agri_MOSAIC/hrw/10/568_663.png"
+  },
+  {
+   "url": "/api/layers/landsat/11554/4293/14?period=DRY&year=1991&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1991_0_landsat-tvi-agri_BEST_IMAGE/ves/14/11554_4293.png"
+  },
+  {
+   "url": "/api/layers/landsat/34391/173478/18?period=WET&year=2012&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2012_0_landsat-tvi-agri_BEST_IMAGE/1p1/18/34391_173478.png"
+  },
+  {
+   "url": "/api/layers/landsat/528/2312/13?period=WET&year=2001&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2001_0_landsat-tvi-agri_BEST_IMAGE/bdb/13/528_2312.png"
+  },
+  {
+   "url": "/api/layers/landsat/940/685/10?period=WET&year=2015&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2015_0_landsat-tvi-agri_MOSAIC/pqg/10/940_685.png"
+  },
+  {
+   "url": "/api/layers/landsat/406/141/11?period=MONTH&year=1992&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1992_4_landsat-tvi-agri_BEST_IMAGE/cwd/11/406_141.png"
+  },
+  {
+   "url": "/api/layers/landsat/1427/365/11?period=MONTH&year=2014&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2014_10_landsat-tvi-agri_MOSAIC/vt6/11/1427_365.png"
+  },
+  {
+   "url": "/api/layers/landsat/76/165/8?period=DRY&year=1985&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1985_0_landsat-tvi-agri_MOSAIC/4ru/8/76_165.png"
+  },
+  {
+   "url": "/api/layers/landsat/8/25/6?period=MONTH&year=2009&month=12&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2009_12_landsat-tvi-agri_MOSAIC/9n8/6/8_25.png"
+  },
+  {
+   "url": "/api/layers/landsat/13685/9127/17?period=WET&year=2000&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2000_0_landsat-tvi-agri_BEST_IMAGE/byd/17/13685_9127.png"
+  },
+  {
+   "url": "/api/layers/landsat/270/245/10?period=WET&year=2021&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2021_0_landsat-tvi-agri_BEST_IMAGE/fh5/10/270_245.png"
+  },
+  {
+   "url": "/api/layers/landsat/376/830/10?period=MONTH&year=1999&month=6&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1999_6_landsat-tvi-agri_MOSAIC/4fy/10/376_830.png"
+  },
+  {
+   "url": "/api/layers/landsat/1532/1623/11?period=WET&year=1991&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1991_0_landsat-tvi-agri_BEST_IMAGE/jgp/11/1532_1623.png"
+  },
+  {
+   "url": "/api/layers/landsat/12488/10588/14?period=DRY&year=2017&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2017_0_landsat-tvi-agri_BEST_IMAGE/npe/14/12488_10588.png"
+  },
+  {
+   "url": "/api/layers/landsat/5165/940/13?period=DRY&year=1996&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1996_0_landsat-tvi-agri_BEST_IMAGE/vn1/13/5165_940.png"
+  },
+  {
+   "url": "/api/layers/landsat/5374/6425/13?period=WET&year=1987&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1987_0_landsat-tvi-agri_BEST_IMAGE/j5r/13/5374_6425.png"
+  },
+  {
+   "url": "/api/layers/landsat/524/366/10?period=DRY&year=2013&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2013_0_landsat-tvi-agri_BEST_IMAGE/u05/10/524_366.png"
+  },
+  {
+   "url": "/api/layers/landsat/3406/2447/12?period=WET&year=1998&month=2&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1998_0_landsat-tvi-agri_MOSAIC/qdh/12/3406_2447.png"
+  },
+  {
+   "url": "/api/layers/landsat/11924/57636/16?period=DRY&year=2023&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2023_0_landsat-tvi-agri_BEST_IMAGE/13y/16/11924_57636.png"
+  },
+  {
+   "url": "/api/layers/landsat/268/1467/11?period=DRY&year=1985&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1985_0_landsat-tvi-agri_BEST_IMAGE/1j1/11/268_1467.png"
+  },
+  {
+   "url": "/api/layers/landsat/11/8/6?period=MONTH&year=2018&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2018_3_landsat-tvi-agri_BEST_IMAGE/cqh/6/11_8.png"
+  },
+  {
+   "url": "/api/layers/landsat/8905/70310/18?period=WET&year=2005&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2005_0_landsat-tvi-agri_MOSAIC/b72/18/8905_70310.png"
+  },
+  {
+   "url": "/api/layers/landsat/136/839/10?period=MONTH&year=1990&month=7&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1990_7_landsat-tvi-agri_BEST_IMAGE/14d/10/136_839.png"
+  },
+  {
+   "url": "/api/layers/landsat/300/945/10?period=MONTH&year=1998&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1998_2_landsat-tvi-agri_BEST_IMAGE/437/10/300_945.png"
+  },
+  {
+   "url": "/api/layers/landsat/208233/241100/18?period=WET&year=2015&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2015_0_landsat-tvi-agri_MOSAIC/n37/18/208233_241100.png"
+  },
+  {
+   "url": "/api/layers/landsat/202880/23051/18?period=DRY&year=1993&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1993_0_landsat-tvi-agri_MOSAIC/ynq/18/202880_23051.png"
+  },
+  {
+   "url": "/api/layers/landsat/13/7/6?period=MONTH&year=1994&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1994_2_landsat-tvi-agri_BEST_IMAGE/cwk/6/13_7.png"
+  },
+  {
+   "url": "/api/layers/landsat/35/37/6?period=MONTH&year=1985&month=12&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1985_12_landsat-tvi-agri_MOSAIC/k7h/6/35_37.png"
+  },
+  {
+   "url": "/api/layers/landsat/54230/2258/16?period=WET&year=2010&month=12&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2010_0_landsat-tvi-agri_MOSAIC/ywg/16/54230_2258.png"
+  },
+  {
+   "url": "/api/layers/landsat/171252/171304/18?period=MONTH&year=2017&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2017_2_landsat-tvi-agri_BEST_IMAGE/jpr/18/171252_171304.png"
+  },
+  {
+   "url": "/api/layers/landsat/52/65/7?period=DRY&year=1993&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1993_0_landsat-tvi-agri_MOSAIC/7r8/7/52_65.png"
+  },
+  {
+   "url": "/api/layers/landsat/6817/3506/13?period=DRY&year=1985&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1985_0_landsat-tvi-agri_MOSAIC/wsm/13/6817_3506.png"
+  },
+  {
+   "url": "/api/layers/landsat/24964/24929/15?period=MONTH&year=2015&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2015_7_landsat-tvi-agri_MOSAIC/n5g/15/24964_24929.png"
+  },
+  {
+   "url": "/api/layers/landsat/43097/51345/16?period=WET&year=2001&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2001_0_landsat-tvi-agri_BEST_IMAGE/j72/16/43097_51345.png"
+  },
+  {
+   "url": "/api/layers/landsat/30607/9774/15?period=WET&year=2017&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2017_0_landsat-tvi-agri_BEST_IMAGE/z6r/15/30607_9774.png"
+  },
+  {
+   "url": "/api/layers/landsat/124/42/7?period=WET&year=2024&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2024_0_landsat-tvi-agri_BEST_IMAGE/zc2/7/124_42.png"
+  },
+  {
+   "url": "/api/layers/landsat/992/902/10?period=DRY&year=2004&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2004_0_landsat-tvi-agri_BEST_IMAGE/pcb/10/992_902.png"
+  },
+  {
+   "url": "/api/layers/landsat/1593/1199/11?period=DRY&year=1988&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1988_0_landsat-tvi-agri_MOSAIC/q4z/11/1593_1199.png"
+  },
+  {
+   "url": "/api/layers/landsat/248002/257731/18?period=DRY&year=2026&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2026_0_landsat-tvi-agri_BEST_IMAGE/p8f/18/248002_257731.png"
+  },
+  {
+   "url": "/api/layers/landsat/12130/7558/14?period=MONTH&year=2011&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2011_10_landsat-tvi-agri_BEST_IMAGE/tfm/14/12130_7558.png"
+  },
+  {
+   "url": "/api/layers/landsat/676/887/10?period=MONTH&year=2016&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2016_4_landsat-tvi-agri_BEST_IMAGE/j61/10/676_887.png"
+  },
+  {
+   "url": "/api/layers/landsat/911/2395/12?period=DRY&year=2007&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2007_0_landsat-tvi-agri_MOSAIC/3fb/12/911_2395.png"
+  },
+  {
+   "url": "/api/layers/landsat/7811/3163/13?period=MONTH&year=1990&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1990_10_landsat-tvi-agri_MOSAIC/xws/13/7811_3163.png"
+  },
+  {
+   "url": "/api/layers/landsat/1479/953/11?period=MONTH&year=1985&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1985_1_landsat-tvi-agri_MOSAIC/tf0/11/1479_953.png"
+  },
+  {
+   "url": "/api/layers/landsat/34/27/6?period=MONTH&year=2005&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2005_12_landsat-tvi-agri_BEST_IMAGE/skb/6/34_27.png"
+  },
+  {
+   "url": "/api/layers/landsat/71/160/8?period=MONTH&year=2022&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2022_5_landsat-tvi-agri_BEST_IMAGE/60x/8/71_160.png"
+  },
+  {
+   "url": "/api/layers/landsat/3425/5241/15?period=WET&year=1997&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1997_0_landsat-tvi-agri_MOSAIC/bvd/15/3425_5241.png"
+  },
+  {
+   "url": "/api/layers/landsat/65/149/8?period=MONTH&year=1996&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1996_9_landsat-tvi-agri_BEST_IMAGE/64c/8/65_149.png"
+  },
+  {
+   "url": "/api/layers/landsat/2495/15/12?period=MONTH&year=1985&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1985_11_landsat-tvi-agri_BEST_IMAGE/uz5/12/2495_15.png"
+  },
+  {
+   "url": "/api/layers/landsat/12626/13840/14?period=DRY&year=1989&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1989_0_landsat-tvi-agri_BEST_IMAGE/n4m/14/12626_13840.png"
+  },
+  {
+   "url": "/api/layers/landsat/2456/2005/13?period=DRY&year=2018&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2018_0_landsat-tvi-agri_MOSAIC/f7u/13/2456_2005.png"
+  },
+  {
+   "url": "/api/layers/landsat/11077/33531/16?period=DRY&year=2004&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2004_0_landsat-tvi-agri_BEST_IMAGE/3r7/16/11077_33531.png"
+  },
+  {
+   "url": "/api/layers/landsat/116386/29376/18?period=WET&year=2019&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2019_0_landsat-tvi-agri_BEST_IMAGE/gw1/18/116386_29376.png"
+  },
+  {
+   "url": "/api/layers/landsat/608/1126/11?period=DRY&year=2002&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2002_0_landsat-tvi-agri_MOSAIC/6ku/11/608_1126.png"
+  },
+  {
+   "url": "/api/layers/landsat/14193/14826/14?period=DRY&year=1986&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1986_0_landsat-tvi-agri_MOSAIC/nct/14/14193_14826.png"
+  },
+  {
+   "url": "/api/layers/landsat/456/445/9?period=MONTH&year=1992&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1992_8_landsat-tvi-agri_BEST_IMAGE/p1u/9/456_445.png"
+  },
+  {
+   "url": "/api/layers/landsat/79470/244115/18?period=DRY&year=1985&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1985_0_landsat-tvi-agri_BEST_IMAGE/43m/18/79470_244115.png"
+  },
+  {
+   "url": "/api/layers/landsat/101835/89696/17?period=MONTH&year=1985&month=2&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1985_2_landsat-tvi-agri_MOSAIC/nnn/17/101835_89696.png"
+  },
+  {
+   "url": "/api/layers/landsat/7138/14795/14?period=WET&year=2015&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2015_0_landsat-tvi-agri_MOSAIC/53x/14/7138_14795.png"
+  },
+  {
+   "url": "/api/layers/landsat/7362/8123/13?period=MONTH&year=2003&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2003_5_landsat-tvi-agri_MOSAIC/p0y/13/7362_8123.png"
+  },
+  {
+   "url": "/api/layers/landsat/11537/11384/14?period=DRY&year=2005&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2005_0_landsat-tvi-agri_MOSAIC/jtu/14/11537_11384.png"
+  },
+  {
+   "url": "/api/layers/landsat/12615/14072/14?period=DRY&year=2017&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2017_0_landsat-tvi-agri_MOSAIC/n4j/14/12615_14072.png"
+  },
+  {
+   "url": "/api/layers/landsat/9970/10142/16?period=WET&year=2003&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2003_0_landsat-tvi-agri_BEST_IMAGE/cjw/16/9970_10142.png"
+  },
+  {
+   "url": "/api/layers/landsat/64478/3445/16?period=DRY&year=2000&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2000_0_landsat-tvi-agri_BEST_IMAGE/zyg/16/64478_3445.png"
+  },
+  {
+   "url": "/api/layers/landsat/16733/10712/16?period=MONTH&year=2002&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2002_9_landsat-tvi-agri_MOSAIC/fj9/16/16733_10712.png"
+  },
+  {
+   "url": "/api/layers/landsat/54/12/6?period=WET&year=2024&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2024_0_landsat-tvi-agri_BEST_IMAGE/yv0/6/54_12.png"
+  },
+  {
+   "url": "/api/layers/landsat/71065/104640/17?period=WET&year=2021&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2021_0_landsat-tvi-agri_BEST_IMAGE/h74/17/71065_104640.png"
+  },
+  {
+   "url": "/api/layers/landsat/150/201/8?period=WET&year=2024&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2024_0_landsat-tvi-agri_BEST_IMAGE/heq/8/150_201.png"
+  },
+  {
+   "url": "/api/layers/landsat/86/95/7?period=MONTH&year=2026&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2026_4_landsat-tvi-agri_BEST_IMAGE/jkk/7/86_95.png"
+  },
+  {
+   "url": "/api/layers/landsat/285/306/11?period=WET&year=2017&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2017_0_landsat-tvi-agri_BEST_IMAGE/cjg/11/285_306.png"
+  },
+  {
+   "url": "/api/layers/landsat/222/149/8?period=WET&year=2021&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2021_0_landsat-tvi-agri_BEST_IMAGE/qfy/8/222_149.png"
+  },
+  {
+   "url": "/api/layers/landsat/28803/2904/15?period=DRY&year=1998&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1998_0_landsat-tvi-agri_BEST_IMAGE/zn3/15/28803_2904.png"
+  },
+  {
+   "url": "/api/layers/landsat/442/199/9?period=MONTH&year=2015&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2015_5_landsat-tvi-agri_BEST_IMAGE/wyt/9/442_199.png"
+  },
+  {
+   "url": "/api/layers/landsat/1405/4618/13?period=DRY&year=2026&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2026_0_landsat-tvi-agri_BEST_IMAGE/3k5/13/1405_4618.png"
+  },
+  {
+   "url": "/api/layers/landsat/32/108/7?period=WET&year=2004&month=6&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2004_0_landsat-tvi-agri_MOSAIC/442/7/32_108.png"
+  },
+  {
+   "url": "/api/layers/landsat/903/662/11?period=DRY&year=2020&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2020_0_landsat-tvi-agri_BEST_IMAGE/g98/11/903_662.png"
+  },
+  {
+   "url": "/api/layers/landsat/984/866/10?period=WET&year=2013&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2013_0_landsat-tvi-agri_BEST_IMAGE/pdq/10/984_866.png"
+  },
+  {
+   "url": "/api/layers/landsat/122303/76763/17?period=WET&year=2001&month=4&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2001_0_landsat-tvi-agri_MOSAIC/r6y/17/122303_76763.png"
+  },
+  {
+   "url": "/api/layers/landsat/5135/3822/13?period=MONTH&year=2018&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2018_11_landsat-tvi-agri_MOSAIC/t40/13/5135_3822.png"
+  },
+  {
+   "url": "/api/layers/landsat/2486/3003/12?period=MONTH&year=1991&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1991_2_landsat-tvi-agri_BEST_IMAGE/hue/12/2486_3003.png"
+  },
+  {
+   "url": "/api/layers/landsat/126271/100664/18?period=DRY&year=1986&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1986_0_landsat-tvi-agri_BEST_IMAGE/eyg/18/126271_100664.png"
+  },
+  {
+   "url": "/api/layers/landsat/55/166/9?period=DRY&year=2014&month=2&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2014_0_landsat-tvi-agri_MOSAIC/bc7/9/55_166.png"
+  },
+  {
+   "url": "/api/layers/landsat/316/351/9?period=WET&year=1995&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1995_0_landsat-tvi-agri_BEST_IMAGE/hyn/9/316_351.png"
+  },
+  {
+   "url": "/api/layers/landsat/99/184/8?period=DRY&year=2008&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2008_0_landsat-tvi-agri_MOSAIC/5j5/8/99_184.png"
+  },
+  {
+   "url": "/api/layers/landsat/17/121/7?period=DRY&year=1986&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1986_0_landsat-tvi-agri_BEST_IMAGE/114/7/17_121.png"
+  },
+  {
+   "url": "/api/layers/landsat/1848/675/11?period=DRY&year=2026&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2026_0_landsat-tvi-agri_BEST_IMAGE/z1r/11/1848_675.png"
+  },
+  {
+   "url": "/api/layers/landsat/2718/818/15?period=WET&year=1991&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1991_0_landsat-tvi-agri_BEST_IMAGE/bwv/15/2718_818.png"
+  },
+  {
+   "url": "/api/layers/landsat/73299/1539/17?period=MONTH&year=2013&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2013_4_landsat-tvi-agri_BEST_IMAGE/urp/17/73299_1539.png"
+  },
+  {
+   "url": "/api/layers/landsat/185/238/9?period=WET&year=2015&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2015_0_landsat-tvi-agri_MOSAIC/dfh/9/185_238.png"
+  },
+  {
+   "url": "/api/layers/landsat/33847/10128/16?period=DRY&year=1988&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1988_0_landsat-tvi-agri_MOSAIC/ujs/16/33847_10128.png"
+  },
+  {
+   "url": "/api/layers/landsat/7851/6728/13?period=DRY&year=2014&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2014_0_landsat-tvi-agri_BEST_IMAGE/pdt/13/7851_6728.png"
+  },
+  {
+   "url": "/api/layers/landsat/5584/14110/14?period=DRY&year=2021&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2021_0_landsat-tvi-agri_BEST_IMAGE/4dp/14/5584_14110.png"
+  },
+  {
+   "url": "/api/layers/landsat/322/144/11?period=WET&year=1997&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1997_0_landsat-tvi-agri_MOSAIC/cq8/11/322_144.png"
+  },
+  {
+   "url": "/api/layers/landsat/2054/5686/13?period=DRY&year=2014&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2014_0_landsat-tvi-agri_MOSAIC/4jb/13/2054_5686.png"
+  },
+  {
+   "url": "/api/layers/landsat/26/2361/12?period=WET&year=1993&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1993_0_landsat-tvi-agri_MOSAIC/253/12/26_2361.png"
+  },
+  {
+   "url": "/api/layers/landsat/78161/130289/18?period=DRY&year=1999&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1999_0_landsat-tvi-agri_BEST_IMAGE/d2h/18/78161_130289.png"
+  },
+  {
+   "url": "/api/layers/landsat/108685/96821/17?period=DRY&year=2013&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2013_0_landsat-tvi-agri_BEST_IMAGE/nsk/17/108685_96821.png"
+  },
+  {
+   "url": "/api/layers/landsat/18275/251796/18?period=DRY&year=1987&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1987_0_landsat-tvi-agri_BEST_IMAGE/091/18/18275_251796.png"
+  },
+  {
+   "url": "/api/layers/landsat/663/448/10?period=MONTH&year=1992&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1992_8_landsat-tvi-agri_MOSAIC/t5v/10/663_448.png"
+  },
+  {
+   "url": "/api/layers/landsat/208/7279/13?period=DRY&year=2006&month=7&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2006_0_landsat-tvi-agri_BEST_IMAGE/01y/13/208_7279.png"
+  },
+  {
+   "url": "/api/layers/landsat/6182/6838/13?period=MONTH&year=1986&month=7&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1986_7_landsat-tvi-agri_BEST_IMAGE/n43/13/6182_6838.png"
+  },
+  {
+   "url": "/api/layers/landsat/11282/962/14?period=DRY&year=2008&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2008_0_landsat-tvi-agri_BEST_IMAGE/vw8/14/11282_962.png"
+  },
+  {
+   "url": "/api/layers/landsat/67089/110098/17?period=DRY&year=1996&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1996_0_landsat-tvi-agri_BEST_IMAGE/h47/17/67089_110098.png"
+  },
+  {
+   "url": "/api/layers/landsat/677/859/11?period=WET&year=2013&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2013_0_landsat-tvi-agri_MOSAIC/dsu/11/677_859.png"
+  },
+  {
+   "url": "/api/layers/landsat/55/27/6?period=MONTH&year=2005&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2005_8_landsat-tvi-agri_MOSAIC/wuu/6/55_27.png"
+  },
+  {
+   "url": "/api/layers/landsat/53826/125231/17?period=MONTH&year=1991&month=4&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1991_4_landsat-tvi-agri_MOSAIC/531/17/53826_125231.png"
+  },
+  {
+   "url": "/api/layers/landsat/47/27/6?period=MONTH&year=2022&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2022_9_landsat-tvi-agri_BEST_IMAGE/tuu/6/47_27.png"
+  },
+  {
+   "url": "/api/layers/landsat/1159/165/11?period=DRY&year=1994&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1994_0_landsat-tvi-agri_BEST_IMAGE/uw8/11/1159_165.png"
+  },
+  {
+   "url": "/api/layers/landsat/59/684/10?period=MONTH&year=1990&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1990_8_landsat-tvi-agri_MOSAIC/0qy/10/59_684.png"
+  },
+  {
+   "url": "/api/layers/landsat/6717/7781/14?period=MONTH&year=2026&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2026_6_landsat-tvi-agri_BEST_IMAGE/e38/14/6717_7781.png"
+  },
+  {
+   "url": "/api/layers/landsat/1802/820/11?period=MONTH&year=2019&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2019_5_landsat-tvi-agri_MOSAIC/xjc/11/1802_820.png"
+  },
+  {
+   "url": "/api/layers/landsat/692/7727/13?period=MONTH&year=2013&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2013_4_landsat-tvi-agri_BEST_IMAGE/09m/13/692_7727.png"
+  },
+  {
+   "url": "/api/layers/landsat/1061/75/11?period=MONTH&year=2008&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2008_3_landsat-tvi-agri_BEST_IMAGE/unu/11/1061_75.png"
+  },
+  {
+   "url": "/api/layers/landsat/9080/8786/14?period=DRY&year=1995&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1995_0_landsat-tvi-agri_MOSAIC/kmt/14/9080_8786.png"
+  },
+  {
+   "url": "/api/layers/landsat/1290/1897/11?period=DRY&year=2007&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2007_0_landsat-tvi-agri_BEST_IMAGE/j13/11/1290_1897.png"
+  },
+  {
+   "url": "/api/layers/landsat/13837/8285/14?period=WET&year=2002&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2002_0_landsat-tvi-agri_BEST_IMAGE/qz8/14/13837_8285.png"
+  },
+  {
+   "url": "/api/layers/landsat/26732/80550/17?period=MONTH&year=2014&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2014_12_landsat-tvi-agri_BEST_IMAGE/39h/17/26732_80550.png"
+  },
+  {
+   "url": "/api/layers/landsat/39317/91709/17?period=MONTH&year=2024&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2024_9_landsat-tvi-agri_MOSAIC/4ms/17/39317_91709.png"
+  },
+  {
+   "url": "/api/layers/landsat/13011/12254/14?period=MONTH&year=1988&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1988_1_landsat-tvi-agri_BEST_IMAGE/nk5/14/13011_12254.png"
+  },
+  {
+   "url": "/api/layers/landsat/19722/46458/16?period=MONTH&year=2017&month=4&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2017_4_landsat-tvi-agri_MOSAIC/4mm/16/19722_46458.png"
+  },
+  {
+   "url": "/api/layers/landsat/1438/14512/14?period=WET&year=1992&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1992_0_landsat-tvi-agri_BEST_IMAGE/09y/14/1438_14512.png"
+  },
+  {
+   "url": "/api/layers/landsat/1016/80/10?period=DRY&year=1985&month=7&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1985_0_landsat-tvi-agri_BEST_IMAGE/zyw/10/1016_80.png"
+  },
+  {
+   "url": "/api/layers/landsat/193/68/8?period=DRY&year=2024&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2024_0_landsat-tvi-agri_MOSAIC/y53/8/193_68.png"
+  },
+  {
+   "url": "/api/layers/landsat/929/503/11?period=MONTH&year=2001&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2001_3_landsat-tvi-agri_BEST_IMAGE/geu/11/929_503.png"
+  },
+  {
+   "url": "/api/layers/landsat/52/31/7?period=WET&year=1993&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1993_0_landsat-tvi-agri_MOSAIC/gk0/7/52_31.png"
+  },
+  {
+   "url": "/api/layers/landsat/72/433/9?period=DRY&year=2012&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2012_0_landsat-tvi-agri_MOSAIC/14k/9/72_433.png"
+  },
+  {
+   "url": "/api/layers/landsat/95284/75960/17?period=WET&year=1985&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1985_0_landsat-tvi-agri_BEST_IMAGE/mg4/17/95284_75960.png"
+  },
+  {
+   "url": "/api/layers/landsat/27/7/6?period=DRY&year=2015&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2015_0_landsat-tvi-agri_BEST_IMAGE/gqk/6/27_7.png"
+  },
+  {
+   "url": "/api/layers/landsat/13056/7259/14?period=WET&year=1988&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1988_0_landsat-tvi-agri_BEST_IMAGE/w7s/14/13056_7259.png"
+  },
+  {
+   "url": "/api/layers/landsat/196/193/8?period=MONTH&year=1988&month=12&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1988_12_landsat-tvi-agri_MOSAIC/nhh/8/196_193.png"
+  },
+  {
+   "url": "/api/layers/landsat/26598/59680/16?period=WET&year=1989&month=4&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1989_0_landsat-tvi-agri_MOSAIC/51x/16/26598_59680.png"
+  },
+  {
+   "url": "/api/layers/landsat/61/5/7?period=DRY&year=1988&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1988_0_landsat-tvi-agri_MOSAIC/gyf/7/61_5.png"
+  },
+  {
+   "url": "/api/layers/landsat/141120/254481/18?period=WET&year=2017&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2017_0_landsat-tvi-agri_MOSAIC/h31/18/141120_254481.png"
+  },
+  {
+   "url": "/api/layers/landsat/683/696/10?period=DRY&year=2004&month=4&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2004_0_landsat-tvi-agri_MOSAIC/jq6/10/683_696.png"
+  },
+  {
+   "url": "/api/layers/landsat/58/2/6?period=DRY&year=2019&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2019_0_landsat-tvi-agri_MOSAIC/zqb/6/58_2.png"
+  },
+  {
+   "url": "/api/layers/landsat/76/33/7?period=DRY&year=2003&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2003_0_landsat-tvi-agri_BEST_IMAGE/ug8/7/76_33.png"
+  },
+  {
+   "url": "/api/layers/landsat/24306/4095/16?period=WET&year=1987&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1987_0_landsat-tvi-agri_MOSAIC/fyw/16/24306_4095.png"
+  },
+  {
+   "url": "/api/layers/landsat/165/374/9?period=WET&year=2014&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2014_0_landsat-tvi-agri_MOSAIC/4sd/9/165_374.png"
+  },
+  {
+   "url": "/api/layers/landsat/62561/80649/17?period=MONTH&year=2001&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2001_7_landsat-tvi-agri_MOSAIC/7c4/17/62561_80649.png"
+  },
+  {
+   "url": "/api/layers/landsat/483/454/9?period=DRY&year=2011&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2011_0_landsat-tvi-agri_BEST_IMAGE/p9c/9/483_454.png"
+  },
+  {
+   "url": "/api/layers/landsat/221394/186349/18?period=MONTH&year=1995&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1995_2_landsat-tvi-agri_BEST_IMAGE/nv2/18/221394_186349.png"
+  },
+  {
+   "url": "/api/layers/landsat/104/60/7?period=WET&year=1995&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1995_0_landsat-tvi-agri_MOSAIC/w9b/7/104_60.png"
+  },
+  {
+   "url": "/api/layers/landsat/13/63/6?period=MONTH&year=2000&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2000_7_landsat-tvi-agri_MOSAIC/18u/6/13_63.png"
+  },
+  {
+   "url": "/api/layers/landsat/39/81/7?period=DRY&year=2016&month=4&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2016_0_landsat-tvi-agri_MOSAIC/62q/7/39_81.png"
+  },
+  {
+   "url": "/api/layers/landsat/12030/3946/14?period=MONTH&year=2022&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2022_5_landsat-tvi-agri_BEST_IMAGE/vu5/14/12030_3946.png"
+  },
+  {
+   "url": "/api/layers/landsat/139577/69262/18?period=WET&year=1991&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1991_0_landsat-tvi-agri_MOSAIC/u72/18/139577_69262.png"
+  },
+  {
+   "url": "/api/layers/landsat/50/88/7?period=MONTH&year=2019&month=6&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2019_6_landsat-tvi-agri_MOSAIC/5nh/7/50_88.png"
+  },
+  {
+   "url": "/api/layers/landsat/880/335/11?period=MONTH&year=2012&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2012_2_landsat-tvi-agri_BEST_IMAGE/gmw/11/880_335.png"
+  },
+  {
+   "url": "/api/layers/landsat/754/3502/12?period=MONTH&year=2004&month=7&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2004_7_landsat-tvi-agri_BEST_IMAGE/16p/12/754_3502.png"
+  },
+  {
+   "url": "/api/layers/landsat/3063/2858/16?period=MONTH&year=2017&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2017_4_landsat-tvi-agri_BEST_IMAGE/bqg/16/3063_2858.png"
+  },
+  {
+   "url": "/api/layers/landsat/259254/256896/18?period=DRY&year=2005&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2005_0_landsat-tvi-agri_MOSAIC/pbv/18/259254_256896.png"
+  },
+  {
+   "url": "/api/layers/landsat/14/356/10?period=DRY&year=2015&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2015_0_landsat-tvi-agri_MOSAIC/b0e/10/14_356.png"
+  },
+  {
+   "url": "/api/layers/landsat/69053/90394/17?period=DRY&year=2021&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2021_0_landsat-tvi-agri_MOSAIC/hnn/17/69053_90394.png"
+  },
+  {
+   "url": "/api/layers/landsat/69600/116169/18?period=MONTH&year=2017&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2017_10_landsat-tvi-agri_BEST_IMAGE/d5e/18/69600_116169.png"
+  },
+  {
+   "url": "/api/layers/landsat/1838/120/11?period=MONTH&year=2013&month=6&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2013_6_landsat-tvi-agri_MOSAIC/znt/11/1838_120.png"
+  },
+  {
+   "url": "/api/layers/landsat/9335/7429/14?period=DRY&year=1991&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1991_0_landsat-tvi-agri_MOSAIC/sdc/14/9335_7429.png"
+  },
+  {
+   "url": "/api/layers/landsat/560/238/12?period=MONTH&year=2021&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2021_9_landsat-tvi-agri_BEST_IMAGE/cne/12/560_238.png"
+  },
+  {
+   "url": "/api/layers/landsat/14/33/6?period=WET&year=2007&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2007_0_landsat-tvi-agri_MOSAIC/3z0/6/14_33.png"
+  },
+  {
+   "url": "/api/layers/landsat/8368/3943/14?period=DRY&year=1985&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1985_0_landsat-tvi-agri_BEST_IMAGE/uh4/14/8368_3943.png"
+  },
+  {
+   "url": "/api/layers/landsat/208/472/9?period=MONTH&year=1998&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1998_4_landsat-tvi-agri_BEST_IMAGE/532/9/208_472.png"
+  },
+  {
+   "url": "/api/layers/landsat/405/998/11?period=DRY&year=1987&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1987_0_landsat-tvi-agri_BEST_IMAGE/98f/11/405_998.png"
+  },
+  {
+   "url": "/api/layers/landsat/211380/60220/18?period=MONTH&year=2001&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2001_8_landsat-tvi-agri_MOSAIC/ykq/18/211380_60220.png"
+  },
+  {
+   "url": "/api/layers/landsat/222/164/9?period=DRY&year=2023&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2023_0_landsat-tvi-agri_BEST_IMAGE/g3x/9/222_164.png"
+  },
+  {
+   "url": "/api/layers/landsat/1609/1351/12?period=MONTH&year=2015&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2015_1_landsat-tvi-agri_MOSAIC/g1k/12/1609_1351.png"
+  },
+  {
+   "url": "/api/layers/landsat/497/29/9?period=DRY&year=1990&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1990_0_landsat-tvi-agri_BEST_IMAGE/zy8/9/497_29.png"
+  },
+  {
+   "url": "/api/layers/landsat/44835/61639/16?period=WET&year=2019&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2019_0_landsat-tvi-agri_BEST_IMAGE/j3r/16/44835_61639.png"
+  },
+  {
+   "url": "/api/layers/landsat/7862/3809/13?period=DRY&year=2001&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2001_0_landsat-tvi-agri_MOSAIC/xdj/13/7862_3809.png"
+  },
+  {
+   "url": "/api/layers/landsat/491/434/10?period=WET&year=2020&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2020_0_landsat-tvi-agri_BEST_IMAGE/eud/10/491_434.png"
+  },
+  {
+   "url": "/api/layers/landsat/147/115/8?period=WET&year=1999&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1999_0_landsat-tvi-agri_BEST_IMAGE/se5/8/147_115.png"
+  },
+  {
+   "url": "/api/layers/landsat/47858/57304/16?period=DRY&year=2026&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2026_0_landsat-tvi-agri_BEST_IMAGE/jcf/16/47858_57304.png"
+  },
+  {
+   "url": "/api/layers/landsat/48870/12836/17?period=DRY&year=2010&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2010_0_landsat-tvi-agri_BEST_IMAGE/fyr/17/48870_12836.png"
+  },
+  {
+   "url": "/api/layers/landsat/40/155/9?period=DRY&year=2022&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2022_0_landsat-tvi-agri_BEST_IMAGE/bdk/9/40_155.png"
+  },
+  {
+   "url": "/api/layers/landsat/24661/14857/16?period=WET&year=1987&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1987_0_landsat-tvi-agri_BEST_IMAGE/gh2/16/24661_14857.png"
+  },
+  {
+   "url": "/api/layers/landsat/38367/35685/16?period=DRY&year=1989&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1989_0_landsat-tvi-agri_MOSAIC/ktj/16/38367_35685.png"
+  },
+  {
+   "url": "/api/layers/landsat/11/49/6?period=WET&year=2023&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2023_0_landsat-tvi-agri_BEST_IMAGE/17u/6/11_49.png"
+  },
+  {
+   "url": "/api/layers/landsat/941/558/10?period=DRY&year=1993&month=6&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1993_0_landsat-tvi-agri_MOSAIC/rm5/10/941_558.png"
+  },
+  {
+   "url": "/api/layers/landsat/1/108/8?period=MONTH&year=1987&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1987_9_landsat-tvi-agri_MOSAIC/8hc/8/1_108.png"
+  },
+  {
+   "url": "/api/layers/landsat/9/43/6?period=WET&year=1996&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1996_0_landsat-tvi-agri_MOSAIC/1ns/6/9_43.png"
+  },
+  {
+   "url": "/api/layers/landsat/31782/5596/15?period=DRY&year=2023&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2023_0_landsat-tvi-agri_MOSAIC/zv2/15/31782_5596.png"
+  },
+  {
+   "url": "/api/layers/landsat/17422/49113/16?period=DRY&year=2019&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2019_0_landsat-tvi-agri_BEST_IMAGE/4hh/16/17422_49113.png"
+  },
+  {
+   "url": "/api/layers/landsat/4142/510/13?period=DRY&year=1990&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1990_0_landsat-tvi-agri_MOSAIC/un9/13/4142_510.png"
+  },
+  {
+   "url": "/api/layers/landsat/721/14766/15?period=WET&year=1999&month=7&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1999_0_landsat-tvi-agri_BEST_IMAGE/85j/15/721_14766.png"
+  },
+  {
+   "url": "/api/layers/landsat/715/146/10?period=DRY&year=2021&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2021_0_landsat-tvi-agri_BEST_IMAGE/vtf/10/715_146.png"
+  },
+  {
+   "url": "/api/layers/landsat/837/267/10?period=MONTH&year=2026&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2026_9_landsat-tvi-agri_MOSAIC/ye9/10/837_267.png"
+  },
+  {
+   "url": "/api/layers/landsat/6608/2491/13?period=MONTH&year=2016&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2016_4_landsat-tvi-agri_BEST_IMAGE/y6n/13/6608_2491.png"
+  },
+  {
+   "url": "/api/layers/landsat/212/115/8?period=MONTH&year=2025&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2025_7_landsat-tvi-agri_MOSAIC/weh/8/212_115.png"
+  },
+  {
+   "url": "/api/layers/landsat/1249/181/12?period=MONTH&year=1991&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1991_8_landsat-tvi-agri_MOSAIC/fqy/12/1249_181.png"
+  },
+  {
+   "url": "/api/layers/landsat/114/97/7?period=DRY&year=2009&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2009_0_landsat-tvi-agri_MOSAIC/p5u/7/114_97.png"
+  },
+  {
+   "url": "/api/layers/landsat/2996/2883/12?period=DRY&year=2002&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2002_0_landsat-tvi-agri_MOSAIC/jve/12/2996_2883.png"
+  },
+  {
+   "url": "/api/layers/landsat/40/34/7?period=WET&year=2020&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2020_0_landsat-tvi-agri_MOSAIC/fe2/7/40_34.png"
+  },
+  {
+   "url": "/api/layers/landsat/65/33/8?period=WET&year=2021&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2021_0_landsat-tvi-agri_BEST_IMAGE/fn1/8/65_33.png"
+  },
+  {
+   "url": "/api/layers/landsat/7/17/6?period=WET&year=2007&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2007_0_landsat-tvi-agri_MOSAIC/bgk/6/7_17.png"
+  },
+  {
+   "url": "/api/layers/landsat/130/899/10?period=WET&year=2004&month=7&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2004_0_landsat-tvi-agri_BEST_IMAGE/11b/10/130_899.png"
+  },
+  {
+   "url": "/api/layers/landsat/31/79/7?period=MONTH&year=1992&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1992_1_landsat-tvi-agri_MOSAIC/3cn/7/31_79.png"
+  },
+  {
+   "url": "/api/layers/landsat/219/111/8?period=WET&year=2010&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2010_0_landsat-tvi-agri_BEST_IMAGE/wu5/8/219_111.png"
+  },
+  {
+   "url": "/api/layers/landsat/4125/10575/15?period=DRY&year=2003&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2003_0_landsat-tvi-agri_BEST_IMAGE/c18/15/4125_10575.png"
+  },
+  {
+   "url": "/api/layers/landsat/254567/135602/18?period=WET&year=2019&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2019_0_landsat-tvi-agri_BEST_IMAGE/ryb/18/254567_135602.png"
+  },
+  {
+   "url": "/api/layers/landsat/11446/15853/14?period=DRY&year=2021&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2021_0_landsat-tvi-agri_MOSAIC/j94/14/11446_15853.png"
+  },
+  {
+   "url": "/api/layers/landsat/11872/100851/17?period=MONTH&year=2023&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2023_10_landsat-tvi-agri_BEST_IMAGE/0ex/17/11872_100851.png"
+  },
+  {
+   "url": "/api/layers/landsat/165/1/8?period=DRY&year=2010&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2010_0_landsat-tvi-agri_MOSAIC/vpj/8/165_1.png"
+  },
+  {
+   "url": "/api/layers/landsat/32/398/9?period=MONTH&year=2023&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2023_5_landsat-tvi-agri_BEST_IMAGE/0e8/9/32_398.png"
+  },
+  {
+   "url": "/api/layers/landsat/3716/514/14?period=MONTH&year=1995&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1995_1_landsat-tvi-agri_BEST_IMAGE/cyf/14/3716_514.png"
+  },
+  {
+   "url": "/api/layers/landsat/176/42/9?period=WET&year=1999&month=4&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1999_0_landsat-tvi-agri_MOSAIC/fy8/9/176_42.png"
+  },
+  {
+   "url": "/api/layers/landsat/1698/2273/15?period=DRY&year=1993&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1993_0_landsat-tvi-agri_BEST_IMAGE/bqt/15/1698_2273.png"
+  },
+  {
+   "url": "/api/layers/landsat/47981/24004/16?period=MONTH&year=2013&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2013_9_landsat-tvi-agri_BEST_IMAGE/tze/16/47981_24004.png"
+  },
+  {
+   "url": "/api/layers/landsat/14798/7014/14?period=DRY&year=2012&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2012_0_landsat-tvi-agri_MOSAIC/xhr/14/14798_7014.png"
+  },
+  {
+   "url": "/api/layers/landsat/5763/14923/14?period=DRY&year=2016&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2016_0_landsat-tvi-agri_MOSAIC/4cd/14/5763_14923.png"
+  },
+  {
+   "url": "/api/layers/landsat/164/641/11?period=MONTH&year=2010&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2010_6_landsat-tvi-agri_BEST_IMAGE/b9u/11/164_641.png"
+  },
+  {
+   "url": "/api/layers/landsat/79492/16214/17?period=WET&year=1989&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1989_0_landsat-tvi-agri_BEST_IMAGE/uy5/17/79492_16214.png"
+  },
+  {
+   "url": "/api/layers/landsat/3491/1339/16?period=DRY&year=2002&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2002_0_landsat-tvi-agri_MOSAIC/bqv/16/3491_1339.png"
+  },
+  {
+   "url": "/api/layers/landsat/43027/52493/17?period=DRY&year=2025&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2025_0_landsat-tvi-agri_BEST_IMAGE/dtu/17/43027_52493.png"
+  },
+  {
+   "url": "/api/layers/landsat/50/30/6?period=MONTH&year=1985&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1985_11_landsat-tvi-agri_MOSAIC/w3b/6/50_30.png"
+  },
+  {
+   "url": "/api/layers/landsat/99269/31/17?period=MONTH&year=1998&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1998_11_landsat-tvi-agri_MOSAIC/yp1/17/99269_31.png"
+  },
+  {
+   "url": "/api/layers/landsat/10859/4063/14?period=MONTH&year=2013&month=2&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2013_2_landsat-tvi-agri_MOSAIC/v7c/14/10859_4063.png"
+  },
+  {
+   "url": "/api/layers/landsat/2739/843/12?period=WET&year=2009&month=2&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2009_0_landsat-tvi-agri_MOSAIC/vkg/12/2739_843.png"
+  },
+  {
+   "url": "/api/layers/landsat/137098/71755/18?period=MONTH&year=2019&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2019_4_landsat-tvi-agri_BEST_IMAGE/u5j/18/137098_71755.png"
+  },
+  {
+   "url": "/api/layers/landsat/839/1478/11?period=MONTH&year=2021&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2021_4_landsat-tvi-agri_BEST_IMAGE/5kb/11/839_1478.png"
+  },
+  {
+   "url": "/api/layers/landsat/6709/1323/13?period=MONTH&year=2003&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2003_1_landsat-tvi-agri_MOSAIC/yt9/13/6709_1323.png"
+  },
+  {
+   "url": "/api/layers/landsat/216/25/8?period=WET&year=2025&month=7&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2025_0_landsat-tvi-agri_BEST_IMAGE/yy2/8/216_25.png"
+  },
+  {
+   "url": "/api/layers/landsat/32197/21772/15?period=DRY&year=1996&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1996_0_landsat-tvi-agri_BEST_IMAGE/pyg/15/32197_21772.png"
+  },
+  {
+   "url": "/api/layers/landsat/507/229/10?period=MONTH&year=1993&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1993_5_landsat-tvi-agri_BEST_IMAGE/guq/10/507_229.png"
+  },
+  {
+   "url": "/api/layers/landsat/82902/114926/17?period=WET&year=2021&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2021_0_landsat-tvi-agri_BEST_IMAGE/j1c/17/82902_114926.png"
+  },
+  {
+   "url": "/api/layers/landsat/4210/5072/15?period=MONTH&year=2012&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2012_11_landsat-tvi-agri_BEST_IMAGE/cj8/15/4210_5072.png"
+  },
+  {
+   "url": "/api/layers/landsat/6415/5730/13?period=MONTH&year=2010&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2010_10_landsat-tvi-agri_BEST_IMAGE/nm8/13/6415_5730.png"
+  },
+  {
+   "url": "/api/layers/landsat/96266/56278/18?period=MONTH&year=1998&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1998_6_landsat-tvi-agri_BEST_IMAGE/fuw/18/96266_56278.png"
+  },
+  {
+   "url": "/api/layers/landsat/118/90073/17?period=WET&year=2007&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2007_0_landsat-tvi-agri_BEST_IMAGE/0n0/17/118_90073.png"
+  },
+  {
+   "url": "/api/layers/landsat/1355/1601/11?period=MONTH&year=1985&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1985_9_landsat-tvi-agri_MOSAIC/j73/11/1355_1601.png"
+  },
+  {
+   "url": "/api/layers/landsat/742/1091/11?period=DRY&year=1990&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1990_0_landsat-tvi-agri_BEST_IMAGE/6vu/11/742_1091.png"
+  },
+  {
+   "url": "/api/layers/landsat/45/68/9?period=WET&year=2022&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2022_0_landsat-tvi-agri_BEST_IMAGE/bty/9/45_68.png"
+  },
+  {
+   "url": "/api/layers/landsat/165/134/8?period=WET&year=1998&month=4&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1998_0_landsat-tvi-agri_MOSAIC/mnt/8/165_134.png"
+  },
+  {
+   "url": "/api/layers/landsat/1542/1429/11?period=WET&year=1989&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1989_0_landsat-tvi-agri_MOSAIC/nj8/11/1542_1429.png"
+  },
+  {
+   "url": "/api/layers/landsat/1374/623/12?period=MONTH&year=2018&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2018_9_landsat-tvi-agri_BEST_IMAGE/ftt/12/1374_623.png"
+  },
+  {
+   "url": "/api/layers/landsat/196/325/10?period=MONTH&year=2013&month=12&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2013_12_landsat-tvi-agri_MOSAIC/c99/10/196_325.png"
+  },
+  {
+   "url": "/api/layers/landsat/2458/13266/15?period=DRY&year=2025&month=6&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2025_0_landsat-tvi-agri_MOSAIC/8tg/15/2458_13266.png"
+  },
+  {
+   "url": "/api/layers/landsat/403/92/9?period=WET&year=1987&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1987_0_landsat-tvi-agri_MOSAIC/ym3/9/403_92.png"
+  },
+  {
+   "url": "/api/layers/landsat/33728/61894/17?period=WET&year=1985&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1985_0_landsat-tvi-agri_BEST_IMAGE/d1c/17/33728_61894.png"
+  },
+  {
+   "url": "/api/layers/landsat/3511/40982/16?period=DRY&year=1999&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1999_0_landsat-tvi-agri_MOSAIC/22t/16/3511_40982.png"
+  },
+  {
+   "url": "/api/layers/landsat/17654/11879/15?period=MONTH&year=2022&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2022_12_landsat-tvi-agri_BEST_IMAGE/src/15/17654_11879.png"
+  },
+  {
+   "url": "/api/layers/landsat/88126/66489/17?period=DRY&year=2022&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2022_0_landsat-tvi-agri_BEST_IMAGE/mrs/17/88126_66489.png"
+  },
+  {
+   "url": "/api/layers/landsat/25711/3245/17?period=WET&year=2000&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2000_0_landsat-tvi-agri_BEST_IMAGE/cwf/17/25711_3245.png"
+  },
+  {
+   "url": "/api/layers/landsat/15934/9103/15?period=WET&year=2015&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2015_0_landsat-tvi-agri_MOSAIC/ggh/15/15934_9103.png"
+  },
+  {
+   "url": "/api/layers/landsat/253/199/8?period=DRY&year=1992&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1992_0_landsat-tvi-agri_MOSAIC/pgt/8/253_199.png"
+  },
+  {
+   "url": "/api/layers/landsat/7447/5745/13?period=MONTH&year=1994&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1994_8_landsat-tvi-agri_MOSAIC/pm8/13/7447_5745.png"
+  },
+  {
+   "url": "/api/layers/landsat/24453/21868/15?period=DRY&year=1991&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1991_0_landsat-tvi-agri_BEST_IMAGE/jyz/15/24453_21868.png"
+  },
+  {
+   "url": "/api/layers/landsat/8635/8588/15?period=WET&year=2008&month=7&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2008_0_landsat-tvi-agri_BEST_IMAGE/f5e/15/8635_8588.png"
+  },
+  {
+   "url": "/api/layers/landsat/15989/15061/15?period=WET&year=1991&month=2&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1991_0_landsat-tvi-agri_MOSAIC/efs/15/15989_15061.png"
+  },
+  {
+   "url": "/api/layers/landsat/2872/166/12?period=MONTH&year=1991&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1991_11_landsat-tvi-agri_MOSAIC/vwg/12/2872_166.png"
+  },
+  {
+   "url": "/api/layers/landsat/125/49/7?period=DRY&year=1995&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1995_0_landsat-tvi-agri_MOSAIC/xyf/7/125_49.png"
+  },
+  {
+   "url": "/api/layers/landsat/293/5/9?period=WET&year=1990&month=10&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1990_0_landsat-tvi-agri_BEST_IMAGE/ux4/9/293_5.png"
+  },
+  {
+   "url": "/api/layers/landsat/3078/2899/12?period=MONTH&year=2018&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2018_8_landsat-tvi-agri_BEST_IMAGE/nj2/12/3078_2899.png"
+  },
+  {
+   "url": "/api/layers/landsat/15610/9013/14?period=MONTH&year=2002&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2002_5_landsat-tvi-agri_BEST_IMAGE/rsg/14/15610_9013.png"
+  },
+  {
+   "url": "/api/layers/landsat/5008/303/14?period=DRY&year=2021&month=7&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2021_0_landsat-tvi-agri_BEST_IMAGE/frn/14/5008_303.png"
+  },
+  {
+   "url": "/api/layers/landsat/201/50/8?period=DRY&year=1999&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1999_0_landsat-tvi-agri_BEST_IMAGE/ym1/8/201_50.png"
+  },
+  {
+   "url": "/api/layers/landsat/24649/12916/15?period=WET&year=2003&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2003_0_landsat-tvi-agri_BEST_IMAGE/wn2/15/24649_12916.png"
+  },
+  {
+   "url": "/api/layers/landsat/6/196/9?period=WET&year=1988&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1988_0_landsat-tvi-agri_MOSAIC/8ng/9/6_196.png"
+  },
+  {
+   "url": "/api/layers/landsat/94986/38626/17?period=DRY&year=1993&month=2&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1993_0_landsat-tvi-agri_MOSAIC/vf9/17/94986_38626.png"
+  },
+  {
+   "url": "/api/layers/landsat/1147/1318/11?period=WET&year=2013&month=4&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2013_0_landsat-tvi-agri_MOSAIC/hrz/11/1147_1318.png"
+  },
+  {
+   "url": "/api/layers/landsat/139945/92833/18?period=DRY&year=2019&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2019_0_landsat-tvi-agri_BEST_IMAGE/u22/18/139945_92833.png"
+  },
+  {
+   "url": "/api/layers/landsat/134432/132502/18?period=DRY&year=2026&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2026_0_landsat-tvi-agri_MOSAIC/kpe/18/134432_132502.png"
+  },
+  {
+   "url": "/api/layers/landsat/1879/40617/16?period=MONTH&year=1990&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1990_8_landsat-tvi-agri_BEST_IMAGE/20z/16/1879_40617.png"
+  },
+  {
+   "url": "/api/layers/landsat/4946/1181/13?period=MONTH&year=2012&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2012_6_landsat-tvi-agri_BEST_IMAGE/uvf/13/4946_1181.png"
+  },
+  {
+   "url": "/api/layers/landsat/749/4842/13?period=MONTH&year=2026&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2026_10_landsat-tvi-agri_MOSAIC/2dr/13/749_4842.png"
+  },
+  {
+   "url": "/api/layers/landsat/304/96559/17?period=WET&year=1985&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1985_0_landsat-tvi-agri_MOSAIC/0h8/17/304_96559.png"
+  },
+  {
+   "url": "/api/layers/landsat/935/1404/11?period=WET&year=2007&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2007_0_landsat-tvi-agri_BEST_IMAGE/5wh/11/935_1404.png"
+  },
+  {
+   "url": "/api/layers/landsat/124036/20511/17?period=DRY&year=2023&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2023_0_landsat-tvi-agri_MOSAIC/ztd/17/124036_20511.png"
+  },
+  {
+   "url": "/api/layers/landsat/8341/17433/15?period=DRY&year=2014&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2014_0_landsat-tvi-agri_BEST_IMAGE/6jc/15/8341_17433.png"
+  },
+  {
+   "url": "/api/layers/landsat/2646/628/12?period=MONTH&year=2005&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2005_8_landsat-tvi-agri_MOSAIC/vjt/12/2646_628.png"
+  },
+  {
+   "url": "/api/layers/landsat/2194/316/13?period=MONTH&year=1993&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1993_1_landsat-tvi-agri_MOSAIC/fnu/13/2194_316.png"
+  },
+  {
+   "url": "/api/layers/landsat/3/60/7?period=MONTH&year=1995&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1995_1_landsat-tvi-agri_MOSAIC/81y/7/3_60.png"
+  },
+  {
+   "url": "/api/layers/landsat/136/765/10?period=DRY&year=1990&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1990_0_landsat-tvi-agri_BEST_IMAGE/1h6/10/136_765.png"
+  },
+  {
+   "url": "/api/layers/landsat/920/3958/12?period=WET&year=1998&month=2&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1998_0_landsat-tvi-agri_MOSAIC/1c1/12/920_3958.png"
+  },
+  {
+   "url": "/api/layers/landsat/602/842/10?period=WET&year=2015&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2015_0_landsat-tvi-agri_BEST_IMAGE/hdw/10/602_842.png"
+  },
+  {
+   "url": "/api/layers/landsat/643/724/11?period=WET&year=2022&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2022_0_landsat-tvi-agri_MOSAIC/f82/11/643_724.png"
+  },
+  {
+   "url": "/api/layers/landsat/1498/1069/12?period=DRY&year=2001&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2001_0_landsat-tvi-agri_BEST_IMAGE/fgt/12/1498_1069.png"
+  },
+  {
+   "url": "/api/layers/landsat/2976/1511/12?period=MONTH&year=2012&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2012_3_landsat-tvi-agri_MOSAIC/tzd/12/2976_1511.png"
+  },
+  {
+   "url": "/api/layers/landsat/284/445/9?period=WET&year=1986&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1986_0_landsat-tvi-agri_BEST_IMAGE/h3y/9/284_445.png"
+  },
+  {
+   "url": "/api/layers/landsat/4989/8002/14?period=MONTH&year=2025&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2025_9_landsat-tvi-agri_BEST_IMAGE/d2t/14/4989_8002.png"
+  },
+  {
+   "url": "/api/layers/landsat/58/2/6?period=MONTH&year=1990&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1990_5_landsat-tvi-agri_BEST_IMAGE/zqb/6/58_2.png"
+  },
+  {
+   "url": "/api/layers/landsat/86434/199662/18?period=MONTH&year=1997&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1997_1_landsat-tvi-agri_MOSAIC/4eu/18/86434_199662.png"
+  },
+  {
+   "url": "/api/layers/landsat/29324/23273/16?period=DRY&year=1994&month=9&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1994_0_landsat-tvi-agri_BEST_IMAGE/g84/16/29324_23273.png"
+  },
+  {
+   "url": "/api/layers/landsat/43/6/6?period=WET&year=1989&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1989_0_landsat-tvi-agri_MOSAIC/vqk/6/43_6.png"
+  },
+  {
+   "url": "/api/layers/landsat/1618/4061/12?period=WET&year=1988&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1988_0_landsat-tvi-agri_MOSAIC/50v/12/1618_4061.png"
+  },
+  {
+   "url": "/api/layers/landsat/6292/23178/15?period=WET&year=1999&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1999_0_landsat-tvi-agri_MOSAIC/1t3/15/6292_23178.png"
+  },
+  {
+   "url": "/api/layers/landsat/72/83/7?period=DRY&year=2022&month=4&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2022_0_landsat-tvi-agri_MOSAIC/hx8/7/72_83.png"
+  },
+  {
+   "url": "/api/layers/landsat/9286/19449/15?period=DRY&year=1988&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1988_0_landsat-tvi-agri_MOSAIC/662/15/9286_19449.png"
+  },
+  {
+   "url": "/api/layers/landsat/50996/13292/17?period=MONTH&year=2020&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2020_4_landsat-tvi-agri_BEST_IMAGE/gn7/17/50996_13292.png"
+  },
+  {
+   "url": "/api/layers/landsat/15097/56971/17?period=WET&year=1997&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1997_0_landsat-tvi-agri_BEST_IMAGE/8uj/17/15097_56971.png"
+  },
+  {
+   "url": "/api/layers/landsat/12/38/6?period=WET&year=2015&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2015_0_landsat-tvi-agri_BEST_IMAGE/3d2/6/12_38.png"
+  },
+  {
+   "url": "/api/layers/landsat/86955/37884/17?period=WET&year=2004&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2004_0_landsat-tvi-agri_BEST_IMAGE/v69/17/86955_37884.png"
+  },
+  {
+   "url": "/api/layers/landsat/1306/1857/11?period=WET&year=2000&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2000_0_landsat-tvi-agri_BEST_IMAGE/j1e/11/1306_1857.png"
+  },
+  {
+   "url": "/api/layers/landsat/7185/35528/16?period=WET&year=2001&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2001_0_landsat-tvi-agri_MOSAIC/2vk/16/7185_35528.png"
+  },
+  {
+   "url": "/api/layers/landsat/34/17/7?period=DRY&year=1995&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1995_0_landsat-tvi-agri_BEST_IMAGE/fju/7/34_17.png"
+  },
+  {
+   "url": "/api/layers/landsat/7929/13260/14?period=WET&year=2005&month=12&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2005_0_landsat-tvi-agri_MOSAIC/5fg/14/7929_13260.png"
+  },
+  {
+   "url": "/api/layers/landsat/179829/188245/18?period=WET&year=1989&month=7&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1989_0_landsat-tvi-agri_BEST_IMAGE/jmp/18/179829_188245.png"
+  },
+  {
+   "url": "/api/layers/landsat/57096/127550/17?period=WET&year=2014&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2014_0_landsat-tvi-agri_MOSAIC/53p/17/57096_127550.png"
+  },
+  {
+   "url": "/api/layers/landsat/76/66/7?period=MONTH&year=1985&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1985_12_landsat-tvi-agri_BEST_IMAGE/kz0/7/76_66.png"
+  },
+  {
+   "url": "/api/layers/landsat/57/7/7?period=MONTH&year=1989&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1989_10_landsat-tvi-agri_MOSAIC/gwf/7/57_7.png"
+  },
+  {
+   "url": "/api/layers/landsat/1020/411/10?period=MONTH&year=2023&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2023_7_landsat-tvi-agri_MOSAIC/xvz/10/1020_411.png"
+  },
+  {
+   "url": "/api/layers/landsat/80574/122738/18?period=DRY&year=1999&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1999_0_landsat-tvi-agri_MOSAIC/d6n/18/80574_122738.png"
+  },
+  {
+   "url": "/api/layers/landsat/789/2461/12?period=MONTH&year=2024&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2024_6_landsat-tvi-agri_BEST_IMAGE/39c/12/789_2461.png"
+  },
+  {
+   "url": "/api/layers/landsat/1939/2140/12?period=DRY&year=2005&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2005_0_landsat-tvi-agri_BEST_IMAGE/7y9/12/1939_2140.png"
+  },
+  {
+   "url": "/api/layers/landsat/2187/1272/12?period=MONTH&year=2020&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2020_2_landsat-tvi-agri_BEST_IMAGE/u3b/12/2187_1272.png"
+  },
+  {
+   "url": "/api/layers/landsat/19269/217077/18?period=WET&year=2000&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2000_0_landsat-tvi-agri_BEST_IMAGE/0dd/18/19269_217077.png"
+  },
+  {
+   "url": "/api/layers/landsat/4656/2267/13?period=MONTH&year=2002&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2002_1_landsat-tvi-agri_BEST_IMAGE/ue1/13/4656_2267.png"
+  },
+  {
+   "url": "/api/layers/landsat/834/186/10?period=WET&year=2000&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2000_0_landsat-tvi-agri_MOSAIC/yt2/10/834_186.png"
+  },
+  {
+   "url": "/api/layers/landsat/2032/198/11?period=WET&year=1989&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1989_0_landsat-tvi-agri_BEST_IMAGE/zyq/11/2032_198.png"
+  },
+  {
+   "url": "/api/layers/landsat/10209/28227/15?period=WET&year=1998&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1998_0_landsat-tvi-agri_BEST_IMAGE/46p/15/10209_28227.png"
+  },
+  {
+   "url": "/api/layers/landsat/6662/1990/13?period=DRY&year=2010&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2010_0_landsat-tvi-agri_BEST_IMAGE/ys0/13/6662_1990.png"
+  },
+  {
+   "url": "/api/layers/landsat/48755/41193/16?period=MONTH&year=2013&month=2&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2013_2_landsat-tvi-agri_MOSAIC/mbw/16/48755_41193.png"
+  },
+  {
+   "url": "/api/layers/landsat/1183/1854/11?period=MONTH&year=1987&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1987_10_landsat-tvi-agri_MOSAIC/h9e/11/1183_1854.png"
+  },
+  {
+   "url": "/api/layers/landsat/33/328/9?period=DRY&year=2010&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2010_0_landsat-tvi-agri_BEST_IMAGE/0xb/9/33_328.png"
+  },
+  {
+   "url": "/api/layers/landsat/46/5/7?period=DRY&year=1989&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1989_0_landsat-tvi-agri_MOSAIC/fyu/7/46_5.png"
+  },
+  {
+   "url": "/api/layers/landsat/444/313/9?period=WET&year=1997&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1997_0_landsat-tvi-agri_MOSAIC/qcq/9/444_313.png"
+  },
+  {
+   "url": "/api/layers/landsat/108/124/7?period=MONTH&year=2014&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2014_7_landsat-tvi-agri_MOSAIC/nc0/7/108_124.png"
+  },
+  {
+   "url": "/api/layers/landsat/271/315/10?period=DRY&year=1985&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1985_0_landsat-tvi-agri_BEST_IMAGE/f45/10/271_315.png"
+  },
+  {
+   "url": "/api/layers/landsat/139714/187463/18?period=DRY&year=1985&month=2&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1985_0_landsat-tvi-agri_BEST_IMAGE/hm0/18/139714_187463.png"
+  },
+  {
+   "url": "/api/layers/landsat/136/169/8?period=DRY&year=1988&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1988_0_landsat-tvi-agri_BEST_IMAGE/hr0/8/136_169.png"
+  },
+  {
+   "url": "/api/layers/landsat/5807/2873/15?period=MONTH&year=2025&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2025_1_landsat-tvi-agri_MOSAIC/cqm/15/5807_2873.png"
+  },
+  {
+   "url": "/api/layers/landsat/1379/2021/11?period=WET&year=2004&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2004_0_landsat-tvi-agri_BEST_IMAGE/j2u/11/1379_2021.png"
+  },
+  {
+   "url": "/api/layers/landsat/4979/11679/14?period=DRY&year=2015&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2015_0_landsat-tvi-agri_BEST_IMAGE/4mj/14/4979_11679.png"
+  },
+  {
+   "url": "/api/layers/landsat/3099/2524/12?period=MONTH&year=1989&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1989_4_landsat-tvi-agri_BEST_IMAGE/q11/12/3099_2524.png"
+  },
+  {
+   "url": "/api/layers/landsat/107541/56675/18?period=WET&year=2003&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2003_0_landsat-tvi-agri_MOSAIC/gk9/18/107541_56675.png"
+  },
+  {
+   "url": "/api/layers/landsat/115558/26133/17?period=DRY&year=1994&month=6&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1994_0_landsat-tvi-agri_MOSAIC/zhc/17/115558_26133.png"
+  },
+  {
+   "url": "/api/layers/landsat/78598/19286/17?period=MONTH&year=2026&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2026_5_landsat-tvi-agri_MOSAIC/uvc/17/78598_19286.png"
+  },
+  {
+   "url": "/api/layers/landsat/43/44/8?period=DRY&year=2004&month=5&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2004_0_landsat-tvi-agri_BEST_IMAGE/cm7/8/43_44.png"
+  },
+  {
+   "url": "/api/layers/landsat/118566/179287/18?period=DRY&year=2018&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2018_0_landsat-tvi-agri_MOSAIC/5w5/18/118566_179287.png"
+  },
+  {
+   "url": "/api/layers/landsat/15522/4447/14?period=MONTH&year=1997&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1997_11_landsat-tvi-agri_MOSAIC/ze4/14/15522_4447.png"
+  },
+  {
+   "url": "/api/layers/landsat/6798/4890/13?period=DRY&year=2020&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2020_0_landsat-tvi-agri_BEST_IMAGE/qdh/13/6798_4890.png"
+  },
+  {
+   "url": "/api/layers/landsat/20/99/7?period=DRY&year=2019&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2019_0_landsat-tvi-agri_MOSAIC/178/7/20_99.png"
+  },
+  {
+   "url": "/api/layers/landsat/16659/62320/16?period=MONTH&year=1987&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1987_8_landsat-tvi-agri_MOSAIC/411/16/16659_62320.png"
+  },
+  {
+   "url": "/api/layers/landsat/19526/32458/15?period=DRY&year=1992&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1992_0_landsat-tvi-agri_BEST_IMAGE/hbb/15/19526_32458.png"
+  },
+  {
+   "url": "/api/layers/landsat/35/109/7?period=DRY&year=1990&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_1990_0_landsat-tvi-agri_BEST_IMAGE/44n/7/35_109.png"
+  },
+  {
+   "url": "/api/layers/landsat/17489/20361/15?period=WET&year=1994&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1994_0_landsat-tvi-agri_MOSAIC/k2b/15/17489_20361.png"
+  },
+  {
+   "url": "/api/layers/landsat/77/13/8?period=DRY&year=2003&month=6&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2003_0_landsat-tvi-agri_MOSAIC/fqv/8/77_13.png"
+  },
+  {
+   "url": "/api/layers/landsat/3292/11815/14?period=WET&year=1985&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1985_0_landsat-tvi-agri_BEST_IMAGE/1sg/14/3292_11815.png"
+  },
+  {
+   "url": "/api/layers/landsat/57/12/6?period=MONTH&year=1993&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1993_12_landsat-tvi-agri_BEST_IMAGE/zjh/6/57_12.png"
+  },
+  {
+   "url": "/api/layers/landsat/4131/4937/13?period=WET&year=1996&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1996_0_landsat-tvi-agri_MOSAIC/k1c/13/4131_4937.png"
+  },
+  {
+   "url": "/api/layers/landsat/461/67/9?period=DRY&year=2011&month=1&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2011_0_landsat-tvi-agri_MOSAIC/znn/9/461_67.png"
+  },
+  {
+   "url": "/api/layers/landsat/5270/1095/13?period=DRY&year=1998&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_1998_0_landsat-tvi-agri_MOSAIC/vju/13/5270_1095.png"
+  },
+  {
+   "url": "/api/layers/landsat/25439/7009/16?period=WET&year=2001&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_2001_0_landsat-tvi-agri_BEST_IMAGE/gn7/16/25439_7009.png"
+  },
+  {
+   "url": "/api/layers/landsat/16273/7245/14?period=MONTH&year=2000&month=6&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2000_6_landsat-tvi-agri_MOSAIC/xgw/14/16273_7245.png"
+  },
+  {
+   "url": "/api/layers/landsat/60/15/7?period=DRY&year=2015&month=2&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_DRY_2015_0_landsat-tvi-agri_MOSAIC/gy0/7/60_15.png"
+  },
+  {
+   "url": "/api/layers/landsat/1551/1959/11?period=MONTH&year=1992&month=11&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_1992_11_landsat-tvi-agri_MOSAIC/n11/11/1551_1959.png"
+  },
+  {
+   "url": "/api/layers/landsat/60938/100900/17?period=MONTH&year=2021&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2021_8_landsat-tvi-agri_MOSAIC/5ex/17/60938_100900.png"
+  },
+  {
+   "url": "/api/layers/landsat/31044/65449/16?period=MONTH&year=2000&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2000_8_landsat-tvi-agri_MOSAIC/5bc/16/31044_65449.png"
+  },
+  {
+   "url": "/api/layers/landsat/24146/27735/15?period=MONTH&year=2023&month=8&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2023_8_landsat-tvi-agri_MOSAIC/jfk/15/24146_27735.png"
+  },
+  {
+   "url": "/api/layers/landsat/2514/268/12?period=WET&year=2001&month=7&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2001_0_landsat-tvi-agri_MOSAIC/uyt/12/2514_268.png"
+  },
+  {
+   "url": "/api/layers/landsat/336/147/9?period=MONTH&year=2019&month=12&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2019_12_landsat-tvi-agri_BEST_IMAGE/v6b/9/336_147.png"
+  },
+  {
+   "url": "/api/layers/landsat/854/54/10?period=WET&year=2021&month=4&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2021_0_landsat-tvi-agri_MOSAIC/ywv/10/854_54.png"
+  },
+  {
+   "url": "/api/layers/landsat/34/72/7?period=DRY&year=2009&month=6&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2009_0_landsat-tvi-agri_BEST_IMAGE/6hh/7/34_72.png"
+  },
+  {
+   "url": "/api/layers/landsat/29/124/7?period=DRY&year=2004&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2004_0_landsat-tvi-agri_BEST_IMAGE/1c4/7/29_124.png"
+  },
+  {
+   "url": "/api/layers/landsat/43/114/7?period=DRY&year=2018&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2018_0_landsat-tvi-agri_BEST_IMAGE/49w/7/43_114.png"
+  },
+  {
+   "url": "/api/layers/landsat/19614/12527/16?period=MONTH&year=2017&month=4&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2017_4_landsat-tvi-agri_BEST_IMAGE/fmh/16/19614_12527.png"
+  },
+  {
+   "url": "/api/layers/landsat/455/172/9?period=MONTH&year=2019&month=11&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_2019_11_landsat-tvi-agri_BEST_IMAGE/z15/9/455_172.png"
+  },
+  {
+   "url": "/api/layers/landsat/165/3877/12?period=MONTH&year=2000&month=3&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2000_3_landsat-tvi-agri_MOSAIC/034/12/165_3877.png"
+  },
+  {
+   "url": "/api/layers/landsat/987/1639/11?period=MONTH&year=1993&month=3&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_MONTH_1993_3_landsat-tvi-agri_BEST_IMAGE/5g5/11/987_1639.png"
+  },
+  {
+   "url": "/api/layers/landsat/54/21/6?period=WET&year=2004&month=10&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2004_0_landsat-tvi-agri_MOSAIC/yc2/6/54_21.png"
+  },
+  {
+   "url": "/api/layers/landsat/189621/196462/18?period=DRY&year=2002&month=1&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_DRY_2002_0_landsat-tvi-agri_BEST_IMAGE/ju1/18/189621_196462.png"
+  },
+  {
+   "url": "/api/layers/landsat/8774/122649/17?period=MONTH&year=2022&month=5&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_MONTH_2022_5_landsat-tvi-agri_MOSAIC/093/17/8774_122649.png"
+  },
+  {
+   "url": "/api/layers/landsat/204/224/8?period=WET&year=2024&month=9&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_2024_0_landsat-tvi-agri_MOSAIC/n3u/8/204_224.png"
+  },
+  {
+   "url": "/api/layers/landsat/22/67/7?period=WET&year=1997&month=4&visparam=landsat-tvi-agri&compositeMode=MOSAIC",
+   "key": "landsat_WET_1997_0_landsat-tvi-agri_MOSAIC/3qs/7/22_67.png"
+  },
+  {
+   "url": "/api/layers/landsat/47/102/7?period=WET&year=1991&month=8&visparam=landsat-tvi-agri&compositeMode=BEST_IMAGE",
+   "key": "landsat_WET_1991_0_landsat-tvi-agri_BEST_IMAGE/4gn/7/47_102.png"
+  }
+ ]
+}
