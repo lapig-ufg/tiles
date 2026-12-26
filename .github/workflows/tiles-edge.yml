@@ -1,0 +1,64 @@
+name: tiles-edge
+
+# Testa e publica a imagem. Não implanta: ligar o serviço é um passo manual (tiles-edge/README.md).
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'tiles-edge/**'
+      - 'main.py'
+      - 'app/cache/keys.py'
+      - 'app/services/tile.py'
+      - 'app/core/tile_response.py'
+      - 'app/utils/cors.py'
+      - 'scripts/tiles_edge_contract.py'
+      - '.github/workflows/tiles-edge.yml'
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tiles-edge/go.mod
+          cache-dependency-path: tiles-edge/go.sum
+      - name: Go
+        working-directory: tiles-edge
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Contrato com a API
+        run: |
+          pip install -q -r requirements.txt
+          python scripts/tiles_edge_contract.py
+          git diff --exit-code tiles-edge/testdata/contract.json
+
+  image:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: lapig
+          password: ${{ secrets.DOCKERHUB_PASS }}
+      - uses: docker/build-push-action@v5
+        with:
+          context: tiles-edge
+          push: true
+          tags: |
+            lapig/tiles-edge:prod_${{ github.sha }}
+            lapig/tiles-edge:prod_latest
