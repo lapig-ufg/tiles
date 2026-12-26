@@ -334,6 +334,10 @@ def selection_metadata(result, collection, *, remove_items=False):
     return result
 
 
+# Os COG do catálogo usam blocos de 128 a 1024 pixels; acima disto o arquivo está em linhas.
+MAX_BLOCK_WIDTH = 4096
+
+
 def render_pixels(remote, item, profile, x, y, z, diagnostics=None):
     arrays, masks = [], []
     with RangeBridge(remote) as bridge, rasterio.Env(**GDAL_OPTIONS):
@@ -348,9 +352,13 @@ def render_pixels(remote, item, profile, x, y, z, diagnostics=None):
                 with Reader(load_index(bridge.url(url))) as reader:
                     if profile.get('native_rgb'):
                         colors = tuple(color.name for color in reader.dataset.colorinterp)
-                        if (colors not in {('red', 'green', 'blue'), ('red', 'green', 'blue', 'alpha')}
+                        # Há mosaicos do catálogo com as três bandas em ordem RGB e sem nome de cor.
+                        if (colors not in {('red', 'green', 'blue'), ('red', 'green', 'blue', 'alpha'),
+                                           ('undefined', 'undefined', 'undefined')}
                                 or any(dtype != 'uint8' for dtype in reader.dataset.dtypes)):
                             raise ValueError('Raster incompatível com a composição RGB de 8 bits')
+                        if reader.dataset.block_shapes[0][1] > MAX_BLOCK_WIDTH:
+                            raise ValueError('Raster não dividido em blocos; a leitura traria linhas inteiras da cena')
                     declared = (
                         asset.get("raster:bands") or asset.get("eo:bands") or [{}]
                     )

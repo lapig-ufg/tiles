@@ -190,13 +190,19 @@ def test_live_fixture_covers_29_cbers_collections():
     assert {'mosaic-cbers4a-paraiba-3m-1', 'mosaic-cbers4-brazil-3m-1'} <= {c['id'] for c in COLLECTIONS}
 
 
-@pytest.mark.parametrize('change', ['title_only', 'missing_asset', 'png_asset', 'missing_ranges'])
+def test_title_does_not_make_a_collection_cbers():
+    collection = copy.deepcopy(next(c for c in COLLECTIONS if c['id'] == 'mosaic-cbers4-brazil-3m-1'))
+    collection.update(id='other-1', title='CBERS mosaic')
+    collection['properties'].pop('eo:bands')
+
+    assert collection_summary(collection)['selectionStrategies'] == []
+    assert [p['id'] for p in profiles(collection)] == ['catalog-visual']
+
+
+@pytest.mark.parametrize('change', ['missing_asset', 'png_asset', 'missing_ranges'])
 def test_mosaic_visual_requires_catalog_metadata(change):
     collection = copy.deepcopy(next(c for c in COLLECTIONS if c['id'] == 'mosaic-cbers4-brazil-3m-1'))
-    if change == 'title_only':
-        collection['id'] = 'other-1'
-        collection['title'] = 'CBERS mosaic'
-    elif change == 'missing_asset':
+    if change == 'missing_asset':
         collection['item_assets'].pop('visual')
     elif change == 'png_asset':
         collection['item_assets']['visual']['type'] = 'image/png'

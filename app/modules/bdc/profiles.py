@@ -96,7 +96,8 @@ def profiles(collection, item=None):
                         note="Proposta experimental calibrada em Goiás e Pará. Não homologada para outras áreas.",
                     )
                     result.append(proposal)
-        return result
+        # Só os mosaicos de 16 dias declaram no catálogo uma composição que o TVI oferece às campanhas.
+        return result + catalog_composites(collection, assets) if "-16D-" in source else result
     if source == "CB4A-WPM-PCA-FUSED-1":
         names = [name for name in ("rgb", "RGB", "tci") if name in assets]
         if len(names) == 1:
@@ -127,11 +128,25 @@ def profiles(collection, item=None):
             return [dict(id="catalog-visual", label="Composição do catálogo", bands=aliases, native_rgb=True,
                          min=[0] * 3, max=[255] * 3, gamma=1, scale=1, offset=0,
                          ndvi=False, fidelity="D", note="Ativo multicanal de 8 bits declarado no catálogo BDC.")]
-    for name, spec in renders.items():
+    return catalog_composites(collection, assets)
+
+
+def catalog_composites(collection, assets):
+    """Composições que a coleção declara no catálogo (extensão ``renders`` do STAC)."""
+    result = []
+    for name, spec in collection.get("properties", {}).get("renders", {}).items():
         bands = spec.get("assets", [])
         ranges = spec.get("rescale", [])
-        if is_cbers(source) and len(bands) == 1 and len(ranges) == 1:
-            # O renderizador exige três canais; a banda pancromática alimenta R, G e B.
+        if len(bands) == 1 and not ranges and not is_cbers(collection["id"]):
+            asset = assets.get(bands[0], {})
+            if "tiff" in asset.get("type", "") and "cloud-optimized" in asset.get("type", ""):
+                result.append(dict(id="catalog-visual" if bands[0] == "visual" else "catalog-rgb",
+                                   label=spec.get("title", name), bands=bands, native_rgb=True,
+                                   min=[0] * 3, max=[255] * 3, gamma=1, scale=1, offset=0, ndvi=False,
+                                   fidelity="D", note="Ativo multicanal de 8 bits declarado no catálogo BDC."))
+            continue
+        if len(bands) == 1 and len(ranges) == 1:
+            # O renderizador exige três canais; a banda única alimenta R, G e B.
             bands = bands * 3
             ranges = ranges * 3
         if len(bands) != 3 or len(ranges) != 3:
