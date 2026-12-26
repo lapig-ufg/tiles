@@ -7,6 +7,7 @@ import threading
 from contextvars import copy_context
 import time
 from contextlib import contextmanager, nullcontext
+from functools import partial
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -106,6 +107,7 @@ class Transport:
             retry_path = prefix.with_suffix('.retry-' + digest(self.retry_token)) if self.retry_token else None
             retry_allowed = retry_path is not None and not retry_path.exists()
             refresh = False
+            previous_copy = None
             refresh_generation = None
             refresh_path = prefix.with_suffix('.refresh-attempted')
             if meta_path.exists() and body_path.exists():
@@ -134,6 +136,11 @@ class Transport:
                             f"Resposta persistida HTTP {meta['status']}: {url}"
                         )
                     return meta, body_path.read_bytes()
+                if refresh:
+                    previous_copy = meta, body_path.read_bytes()
+                    if not retry_allowed and not self._refresh_due(refresh_path, refresh_generation):
+                        self.events.append({"cache": True, "method": method, "range": byte_range, "url": url})
+                        return previous_copy
             with file_lock(paused.with_suffix(".pause.lock")):
                 if paused.exists() and self.origin_resumed:
                     previous = json.loads(paused.read_text())
@@ -144,85 +151,109 @@ class Transport:
                 if paused.exists():
                     raise ServicePaused(f"Serviço pausado: {paused.read_text()}")
             attempt_path = prefix.with_suffix(".attempted")
-            refresh_allowed = refresh and (not refresh_path.exists() or refresh_path.read_text() != refresh_generation)
-            if attempt_path.exists() and not retry_allowed and not refresh_allowed:
+            if attempt_path.exists() and not retry_allowed and not refresh:
                 raise RuntimeError(
                     "Tentativa anterior sem resposta íntegra; repetição automática recusada"
                 )
-            with self.origin_admission() as check:
+            fetch = partial(self._fetch, url, method, byte_range, meta_path=meta_path, body_path=body_path,
+                            paused=paused, attempt_path=attempt_path, retry_path=retry_path,
+                            refresh_path=refresh_path, refresh_generation=refresh_generation)
+            if previous_copy is None:
+                return fetch()
+            try:
+                return fetch()
+            except InpeCredentialError:
+                raise
+            except (requests.RequestException, RuntimeError):
+                # A cópia íntegra continua servindo a seleção até a próxima atualização.
+                self.events.append({"cache": True, "method": method, "range": byte_range, "url": url})
+                return previous_copy
+
+    def _refresh_due(self, path, generation):
+        """Uma atualização que falhou só se repete depois de outro prazo de validade."""
+        if not path.exists():
+            return True
+        attempted, _, moment = path.read_text().partition(" ")
+        return attempted != generation or time.time() - float(moment or 0) > self.metadata_ttl
+
+    def _fetch(self, url, method, byte_range, *, meta_path, body_path, paused, attempt_path, retry_path, refresh_path,
+               refresh_generation):
+        with self.origin_admission() as check:
+            if check:
+                check()
+            token = inpe_token() if urlsplit(url).hostname == 'data.inpe.br' else None
+            headers = {"Range": byte_range} if byte_range else {}
+            if token:
+                headers['Authorization'] = 'Bearer ' + token
+            atomic_write(
+                attempt_path,
+                json.dumps({"url": url, "method": method, "range": byte_range}).encode(),
+            )
+            if retry_path is not None:
+                atomic_write(retry_path, b'1')
+            if refresh_generation is not None:
+                atomic_write(refresh_path, f'{refresh_generation} {time.time()}'.encode())
+            started = time.monotonic()
+            response = self.session.request(
+                method,
+                url,
+                headers=headers,
+                timeout=(10, 60),
+                allow_redirects=False,
+                stream=True,
+            )
+            with response:
+                meta = {
+                    "url": url,
+                    "method": method,
+                    "range": byte_range,
+                    "status": response.status_code,
+                    "headers": {name: value for name, value in response.headers.items()
+                                if name.lower() not in {'authorization', 'proxy-authorization', 'set-cookie', 'cookie'}
+                                and not (token and token in str(value))},
+                    "fetched_at": time.time(),
+                }
+                if response.status_code in (429, 503):
+                    with file_lock(paused.with_suffix(".pause.lock")):
+                        atomic_write(paused, json.dumps(meta).encode())
+                    raise ServicePaused(f"HTTP {response.status_code}: {url}")
+                if 300 <= response.status_code < 400:
+                    raise RuntimeError("Redirecionamento remoto recusado")
+                if (
+                    byte_range
+                    and response.status_code < 400
+                    and response.status_code != 206
+                ):
+                    raise RuntimeError(
+                        "Servidor ignorou Range; download integral recusado"
+                    )
+                body = response.content
+                if token and token.encode() in body:
+                    raise InpeCredentialError('Resposta INPE contém credencial refletida')
                 if check:
                     check()
-                token = inpe_token() if urlsplit(url).hostname == 'data.inpe.br' else None
-                headers = {"Range": byte_range} if byte_range else {}
-                if token:
-                    headers['Authorization'] = 'Bearer ' + token
-                atomic_write(
-                    attempt_path,
-                    json.dumps({"url": url, "method": method, "range": byte_range}).encode(),
-                )
-                if retry_path is not None:
-                    atomic_write(retry_path, b'1')
-                if refresh_generation is not None:
-                    atomic_write(refresh_path, refresh_generation.encode())
-                started = time.monotonic()
-                response = self.session.request(
-                    method,
-                    url,
-                    headers=headers,
-                    timeout=(10, 60),
-                    allow_redirects=False,
-                    stream=True,
-                )
-                with response:
-                    meta = {
-                        "url": url,
-                        "method": method,
-                        "range": byte_range,
-                        "status": response.status_code,
-                        "headers": {name: value for name, value in response.headers.items()
-                                    if name.lower() not in {'authorization', 'proxy-authorization', 'set-cookie', 'cookie'}
-                                    and not (token and token in str(value))},
-                        "fetched_at": time.time(),
-                    }
-                    if response.status_code in (429, 503):
-                        with file_lock(paused.with_suffix(".pause.lock")):
-                            atomic_write(paused, json.dumps(meta).encode())
-                        raise ServicePaused(f"HTTP {response.status_code}: {url}")
-                    if 300 <= response.status_code < 400:
-                        raise RuntimeError("Redirecionamento remoto recusado")
+                if byte_range and response.status_code == 206:
+                    requested = re.fullmatch(r"bytes=(\d+)-(\d+)", byte_range)
+                    returned = re.fullmatch(
+                        r"bytes (\d+)-(\d+)/(\d+)",
+                        response.headers.get("Content-Range", ""),
+                    )
                     if (
-                        byte_range
-                        and response.status_code < 400
-                        and response.status_code != 206
+                        not returned
+                        or int(returned[1]) != int(requested[1])
+                        or int(returned[2]) > int(requested[2])
+                        or len(body) != int(returned[2]) - int(returned[1]) + 1
                     ):
-                        raise RuntimeError(
-                            "Servidor ignorou Range; download integral recusado"
-                        )
-                    body = response.content
-                    if token and token.encode() in body:
-                        raise InpeCredentialError('Resposta INPE contém credencial refletida')
-                    if check:
-                        check()
-                    if byte_range and response.status_code == 206:
-                        requested = re.fullmatch(r"bytes=(\d+)-(\d+)", byte_range)
-                        returned = re.fullmatch(
-                            r"bytes (\d+)-(\d+)/(\d+)",
-                            response.headers.get("Content-Range", ""),
-                        )
-                        if (
-                            not returned
-                            or int(returned[1]) != int(requested[1])
-                            or int(returned[2]) > int(requested[2])
-                            or len(body) != int(returned[2]) - int(returned[1]) + 1
-                        ):
-                            raise RuntimeError("Resposta Range inconsistente")
-                    meta.update(seconds=time.monotonic() - started, bytes=len(body))
-                    atomic_write(body_path, body)
-                    atomic_write(meta_path, json.dumps(meta).encode())
-                    self.events.append(dict(meta, cache=False))
-                    if response.status_code >= 400:
-                        raise RuntimeError(f"HTTP {response.status_code}: {url}")
-                    return meta, body
+                        raise RuntimeError("Resposta Range inconsistente")
+                meta.update(seconds=time.monotonic() - started, bytes=len(body))
+                if refresh_generation is not None and response.status_code >= 400:
+                    raise RuntimeError(f"HTTP {response.status_code}: {url}")
+                atomic_write(body_path, body)
+                atomic_write(meta_path, json.dumps(meta).encode())
+                self.events.append(dict(meta, cache=False))
+                if response.status_code >= 400:
+                    raise RuntimeError(f"HTTP {response.status_code}: {url}")
+                return meta, body
 
     def json(self, url):
         return json.loads(self.request(url)[1])

@@ -184,10 +184,8 @@ def test_expired_metadata_refresh_does_not_repeat_failed_attempt_automatically(t
         remote.request(url)
         clock[0] += 11
         healthy[0] = False
-        with pytest.raises(requests.exceptions.Timeout):
-            remote.request(url)
-        with pytest.raises(RuntimeError):
-            remote.request(url)
+        for _ in range(2):
+            assert remote.request(url)[1] == b'{"features": []}'
         assert len(calls) == 2
         healthy[0] = True
         retry = transport.Transport(tmp_path, metadata_ttl=10, retry_token='explicit-refresh-retry')
@@ -196,6 +194,36 @@ def test_expired_metadata_refresh_does_not_repeat_failed_attempt_automatically(t
         finally:
             retry.session.close()
         assert len(calls) == 3
+    finally:
+        remote.session.close()
+
+
+@pytest.mark.parametrize('status', [500, 502, 503, 404])
+def test_atualizacao_recusada_mantem_o_metadado_valido(tmp_path, monkeypatch, status):
+    import requests
+    from app.modules.bdc import transport
+    clock = [1000]
+    answers = [(200, b'"antigo"'), (status, b'erro'), (200, b'"novo"')]
+    monkeypatch.setattr(transport.time, 'time', lambda: clock[0])
+
+    def request(*args, **kwargs):
+        response = requests.Response()
+        response.status_code, response._content = answers.pop(0)
+        response._content_consumed = True
+        return response
+    monkeypatch.setattr(requests.Session, 'request', request)
+    url = 'https://data.inpe.br/bdc/stac/v1/search'
+    remote = transport.Transport(tmp_path, metadata_ttl=10, origin_resumed=lambda _: True)
+    try:
+        assert remote.json(url) == 'antigo'
+        clock[0] += 11
+        assert remote.json(url) == 'antigo'
+        assert remote.json(url) == 'antigo'
+        assert len(answers) == 1
+        clock[0] += 11
+        # A pausa de um 503 só termina em um pedido que precise da origem.
+        (tmp_path / 'data.inpe.br.paused').unlink(missing_ok=True)
+        assert remote.json(url) == 'novo'
     finally:
         remote.session.close()
 
