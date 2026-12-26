@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from app.cache.cache import aexpires_at, aseason_key
-from app.cache.request_key import CachedImage, cached_image
+from app.cache.request_key import CachedImage, cached_image, composed_image
 from app.core.config import logger
 from app.modules.bdc.offline_tiles import read_expiry
 from app.modules.bdc.read_pool import read_pool
@@ -28,6 +28,7 @@ class PresenceItem(BaseModel):
     id: str = Field(min_length=1, max_length=200)
     path: str = Field(min_length=1, max_length=500)
     query: dict[str, Any] = Field(default_factory=dict)
+    tile: dict[str, Any] | None = None
 
 
 class PresenceRequest(BaseModel):
@@ -65,7 +66,8 @@ async def presence(body: PresenceRequest) -> dict:
 
     async def check(item: PresenceItem) -> dict:
         async with slots:
-            image = await cached_image(item.path, item.query)
+            image = (composed_image(item.path, item.tile) if item.tile is not None
+                     else await cached_image(item.path, item.query))
             if image is None:
                 return _result(item.id, "unsupported")
             expiry = await _expiry(image, bdc_slots)

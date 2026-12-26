@@ -126,6 +126,19 @@ def _bdc(collection, item, z, x, y, query) -> CachedImage:
     return CachedImage("bdc", (tile_key(collection, item, params.profile, z, x, y),))
 
 
+def composed_image(path: str, tile: Mapping[str, object]) -> CachedImage | None:
+    """Onde fica a imagem composta a partir de arquivos, cujo pedido não cabe em endereço e consulta."""
+    from app.modules.cog.tiles import ComposedTile
+    from app.modules.cog.tiles import tile_key as composed_key
+
+    if path != "cog/tile":
+        return None
+    try:
+        return CachedImage("bdc", (composed_key(ComposedTile.model_validate(tile)),))
+    except ValueError:
+        return None
+
+
 async def cached_image(path: str, query: Mapping[str, object]) -> CachedImage | None:
     """Onde a rota de ``path`` guarda a imagem; ``None`` quando ela não a guarda ou recusaria o pedido.
 

@@ -10,6 +10,10 @@ def created_routes(app):
 
     app.include_router(bdc_router, prefix="/api/bdc", tags=["BDC"])
 
+    # Só a conta de serviço - OCULTA DA DOCUMENTAÇÃO
+    from .modules.cog.router import router as cog_router
+    app.include_router(cog_router, prefix="/api/cog", include_in_schema=False)
+
     app.include_router(layers.router, prefix="/api/layers", tags=["Layers"])
     app.include_router(imagery.router, prefix="/api/imagery", tags=["Imagery"])
     app.include_router(timeseries.router, prefix="/api/timeseries", tags=["Timeseries"])

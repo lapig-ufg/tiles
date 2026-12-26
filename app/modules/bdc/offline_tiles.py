@@ -64,7 +64,10 @@ def read_expiry(key):
 
 
 def read_tile(collection, item, profile, z, x, y):
-    key = tile_key(collection, item, profile, z, x, y)
+    return read_shared(tile_key(collection, item, profile, z, x, y))
+
+
+def read_shared(key):
     try:
         with read_pool.borrow(SyncTileCache) as cache:
             return _read(cache, key)
@@ -74,18 +77,22 @@ def read_tile(collection, item, profile, z, x, y):
 
 
 def render_interactive(service, collection, item, profile, z, x, y, quality=90, background='white', refresh=False):
+    def generate():
+        return service.render(collection, item, z, x, y, profile, 'png', quality, background,
+                              _offline_lookup=False, _refresh=refresh)
+
+    return render_shared(tile_key(collection, item, profile, z, x, y), generate, refresh)
+
+
+def render_shared(key, generate, refresh=False):
+    """Imagem guardada ou, na falta dela, a de ``generate``, que uma réplica por vez produz e guarda."""
     from app.cache.errors import TileLockUnavailable
     from .selection_jobs import OriginBusy
 
-    key = tile_key(collection, item, profile, z, x, y)
     result = None
     rendering = False
     validated = False
     vacant = False
-
-    def generate():
-        return service.render(collection, item, z, x, y, profile, 'png', quality, background,
-                              _offline_lookup=False, _refresh=refresh)
 
     def unavailable(reason):
         data, stats = result

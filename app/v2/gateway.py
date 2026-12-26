@@ -33,7 +33,7 @@ READ = {
 # participação na campanha, o que um usuário com o próprio token contornaria chamando daqui; a de
 # presença consulta o cache em lote para ela.
 EXPLORE = r"explore/(map|scenes|series)"
-SERVICE = {"POST": re.compile(r"layers/stac/(series|tile)/context|bdc/selection-jobs|cache/presence|" + EXPLORE)}
+SERVICE = {"POST": re.compile(r"layers/stac/(series|tile)/context|bdc/selection-jobs|cache/presence|cog/tile|" + EXPLORE)}
 # A entrada da V2 recusa com o mesmo status quem não é administrador; o motivo separa os casos.
 NOT_SERVICE_ACCOUNT = "service_account_required"
 REFRESHED_HEADERS = {"X-Tile-Refreshed": "1"}
