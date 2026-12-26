@@ -1,4 +1,4 @@
-"""Compara a API do TVI com o tiles-edge: mesma resposta, e quanto mais rápido.
+"""Compara a API do TVI, ou a V2 da API de tiles, com o tiles-edge: mesma resposta, e quanto mais rápido.
 
 Uso, de uma máquina que alcance os dois serviços:
   TVI_TOKEN_FILE=token.txt python scripts/tiles_edge_parity.py --api http://tvi-api:3000 \
@@ -6,6 +6,7 @@ Uso, de uma máquina que alcance os dois serviços:
 
 `urls.txt` traz um caminho por linha, como o aplicativo pede:
   /api/v1/campaigns/ID/sources/ID/tiles/13/2900/4400?year=2020&period=DRY&visparam=landsat-tvi-false
+Para a V2, `--api` é o endereço da API de tiles, e os caminhos começam por /api/v2/layers/.
 O token é o de uma pessoa com acesso à campanha; sem TVI_TOKEN_FILE, compara as recusas.
 Prefira imagens que já estão em cache: uma fora do cache é gerada no Earth Engine e gasta cota.
 Só usa a biblioteca padrão. Termina com código 1 se alguma resposta divergir ou
@@ -25,7 +26,7 @@ from pathlib import Path
 
 # Variam a cada resposta ou descrevem a conexão. O contador da API não vê o que o tiles-edge atende.
 IGNORED = {'date', 'connection', 'keep-alive', 'transfer-encoding', 'content-length', 'x-cache',
-           'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'x-request-id'}
+           'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'x-request-id', 'x-response-time', 'server'}
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 

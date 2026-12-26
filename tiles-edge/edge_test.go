@@ -35,27 +35,31 @@ type object struct {
 
 // fixture sobe um Valkey, um S3 e uma API falsos em volta do serviço real.
 type fixture struct {
-	t        *testing.T
-	redis    *miniredis.Miniredis
-	mu       sync.Mutex
-	objects  map[string]object
-	s3Reads  atomic.Int32
-	s3Status atomic.Int32
-	apiCalls atomic.Int32
-	asked    atomic.Int32 // consultas de permissão
-	refusal  atomic.Int32 // status da permissão; zero libera
-	grant    atomic.Value // corpo da permissão
-	delay    atomic.Int64
-	lastAsk  atomic.Pointer[http.Request]
-	lastAPI  atomic.Pointer[http.Request]
-	api      *httptest.Server
-	edge     *edge
-	server   *httptest.Server
+	t          *testing.T
+	redis      *miniredis.Miniredis
+	mu         sync.Mutex
+	objects    map[string]object
+	s3Reads    atomic.Int32
+	s3Status   atomic.Int32
+	apiCalls   atomic.Int32
+	asked      atomic.Int32 // consultas de permissão
+	refusal    atomic.Int32 // status da permissão; zero libera
+	grant      atomic.Value // corpo da permissão
+	delay      atomic.Int64
+	lastAsk    atomic.Pointer[http.Request]
+	lastAPI    atomic.Pointer[http.Request]
+	tiles      *httptest.Server
+	tilesCalls atomic.Int32
+	lastTiles  atomic.Pointer[http.Request]
+	target     string // pedido usado por wantHit e wantAPI
+	api        *httptest.Server
+	edge       *edge
+	server     *httptest.Server
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{t: t, redis: miniredis.RunT(t), objects: map[string]object{}}
+	f := &fixture{t: t, target: target, redis: miniredis.RunT(t), objects: map[string]object{}}
 	f.grant.Store(allowed)
 	s3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.s3Reads.Add(1)
@@ -78,37 +82,30 @@ func newFixture(t *testing.T) *fixture {
 		w.Write(item.data)
 	}))
 	t.Cleanup(s3.Close)
-	f.api = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == source+"/tile-grant" {
-			f.asked.Add(1)
-			f.lastAsk.Store(r.Clone(context.Background()))
-			time.Sleep(time.Duration(f.delay.Load()))
-			if status := f.refusal.Load(); status != 0 {
-				w.WriteHeader(int(status))
+	answer := func(name string, calls *atomic.Int32, last *atomic.Pointer[http.Request]) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/tile-grant") && r.URL.RawQuery == "" {
+				f.answerGrant(w, r)
 				return
 			}
-			h := w.Header()
-			h.Set("X-Content-Type-Options", "nosniff")
-			h.Set("Set-Cookie", "a=1")
-			if origin := r.Header.Get("Origin"); origin != "" {
-				h.Set("Access-Control-Allow-Origin", origin)
-			}
-			io.WriteString(w, f.grant.Load().(string))
-			return
+			calls.Add(1)
+			last.Store(r.Clone(context.Background()))
+			body, _ := io.ReadAll(r.Body)
+			w.Header().Set("X-Error-Reason", "da_api")
+			w.WriteHeader(http.StatusTeapot)
+			fmt.Fprintf(w, "%s:%s", name, body)
 		}
-		f.apiCalls.Add(1)
-		f.lastAPI.Store(r.Clone(context.Background()))
-		body, _ := io.ReadAll(r.Body)
-		w.Header().Set("X-Error-Reason", "da_api")
-		w.WriteHeader(http.StatusTeapot)
-		fmt.Fprintf(w, "api:%s", body)
-	}))
+	}
+	f.api = httptest.NewServer(answer("api", &f.apiCalls, &f.lastAPI))
 	t.Cleanup(f.api.Close)
+	f.tiles = httptest.NewServer(answer("tiles", &f.tilesCalls, &f.lastTiles))
+	t.Cleanup(f.tiles.Close)
 
 	upstream, _ := url.Parse(f.api.URL)
+	tilesUpstream, _ := url.Parse(f.tiles.URL)
 	endpoint, _ := url.Parse(s3.URL)
 	c := config{
-		upstream: upstream, layers: []string{"landsat"}, redisURL: "redis://" + f.redis.Addr(), s3Endpoint: endpoint,
+		upstream: upstream, tilesUpstream: tilesUpstream, layers: []string{"landsat"}, redisURL: "redis://" + f.redis.Addr(), s3Endpoint: endpoint,
 		s3Bucket: "cache", s3AccessKey: "k", s3SecretKey: "s", cacheBytes: 1 << 20, maxTileBytes: 1 << 16,
 		lookup: 2 * time.Second,
 	}
@@ -117,12 +114,28 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.redis.Close() })
-	m, log, transport := newMetrics(), &throttledLog{}, newTransport()
-	f.edge = &edge{layers: c.layers, lookup: c.lookup, metrics: m, log: log, store: store, limiter: newLimiter(),
-		grants: newGrants(upstream, transport), proxy: newProxy(c, transport, m, log)}
+	f.edge = newEdge(c, store, newMetrics(), &throttledLog{}, newTransport())
 	f.server = httptest.NewServer(f.edge)
 	t.Cleanup(f.server.Close)
 	return f
+}
+
+func (f *fixture) answerGrant(w http.ResponseWriter, r *http.Request) {
+	f.asked.Add(1)
+	f.lastAsk.Store(r.Clone(context.Background()))
+	time.Sleep(time.Duration(f.delay.Load()))
+	if status := f.refusal.Load(); status != 0 {
+		w.WriteHeader(int(status))
+		return
+	}
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Set-Cookie", "a=1")
+	if origin := r.Header.Get("Origin"); origin != "" {
+		h.Set("Access-Control-Allow-Origin", origin)
+		h.Set("Vary", "Origin")
+	}
+	io.WriteString(w, f.grant.Load().(string))
 }
 
 func (f *fixture) tileKey() string {
@@ -138,8 +151,10 @@ func (f *fixture) tileKey() string {
 
 // later avança o relógio das permissões.
 func (f *fixture) later(d time.Duration) {
-	now := f.edge.grants.now().Add(d)
-	f.edge.grants.now = func() time.Time { return now }
+	now := f.edge.tvi.grants.now().Add(d)
+	for _, o := range []*origin{f.edge.tvi, f.edge.tiles} {
+		o.grants.now = func() time.Time { return now }
+	}
 }
 
 func unix(d time.Duration) string {
@@ -176,7 +191,7 @@ func (f *fixture) get(path string, headers ...string) (*http.Response, string) {
 
 func (f *fixture) wantHit(data []byte) *http.Response {
 	f.t.Helper()
-	response, body := f.get(target)
+	response, body := f.get(f.target)
 	if response.StatusCode != 200 || body != string(data) || response.Header.Get("X-Cache") != "HIT" {
 		f.t.Fatalf("esperava acerto; veio %d %q", response.StatusCode, body)
 	}
@@ -186,7 +201,7 @@ func (f *fixture) wantHit(data []byte) *http.Response {
 func (f *fixture) wantAPI(reason string) {
 	f.t.Helper()
 	before := f.apiCalls.Load()
-	response, body := f.get(target)
+	response, body := f.get(f.target)
 	if response.StatusCode != http.StatusTeapot || body != "api:" || f.apiCalls.Load() != before+1 {
 		f.t.Fatalf("%s: deveria ir para a API; veio %d %q", reason, response.StatusCode, body)
 	}
@@ -262,15 +277,50 @@ func TestSemCertezaVaiParaAAPI(t *testing.T) {
 	}
 }
 
-func TestIndiceSemDigestNaoUsaMemoria(t *testing.T) {
+// legacy regrava o registro como as versões antigas: sem validade nem soma, só com o prazo do Valkey.
+func (f *fixture) legacy(data []byte, created string, ttl time.Duration) {
+	name := "tile:" + f.tileKey()
+	f.redis.Del(name)
+	f.redis.HSet(name, "s3_key", "tiles/ab/x.png", "size", strconv.Itoa(len(data)), "created", created)
+	if ttl > 0 {
+		f.redis.SetTTL(name, ttl)
+	}
+	f.mu.Lock()
+	f.objects["tiles/ab/x.png"] = object{data: data}
+	f.mu.Unlock()
+}
+
+func TestRegistroAntigoValePeloPrazoDoValkey(t *testing.T) {
 	f := newFixture(t)
-	f.seed([]byte("png"))
-	f.redis.HDel("tile:"+f.tileKey(), "content_sha256")
+	f.legacy([]byte("png"), "2026-01-01T00:00:00", time.Hour)
+	f.wantHit([]byte("png"))
+	f.wantHit([]byte("png"))
+	if f.s3Reads.Load() != 1 {
+		t.Errorf("leituras S3: %d", f.s3Reads.Load())
+	}
+	f.legacy([]byte("nov"), "2026-01-02T00:00:00", time.Hour)
+	f.wantHit([]byte("nov"))
+	f.legacy([]byte("nov"), "2026-01-02T00:00:00", 0)
+	f.wantAPI("registro antigo sem prazo")
+}
+
+func TestRegistroSemDataNaoUsaMemoria(t *testing.T) {
+	f := newFixture(t)
+	f.legacy([]byte("png"), "", time.Hour)
 	f.wantHit([]byte("png"))
 	f.wantHit([]byte("png"))
 	if f.s3Reads.Load() != 2 {
 		t.Errorf("leituras S3: %d", f.s3Reads.Load())
 	}
+}
+
+func TestValidadeDoObjetoValeTambemNaMemoria(t *testing.T) {
+	f := newFixture(t)
+	f.seed([]byte("png"))
+	f.objects["tiles/ab/x.png"] = object{[]byte("png"), unix(time.Minute)}
+	f.wantHit([]byte("png"))
+	f.edge.store.now = func() time.Time { return time.Now().Add(2 * time.Minute) }
+	f.wantAPI("objeto vencido depois de guardado")
 }
 
 func TestUmaPerguntaPorFonte(t *testing.T) {
@@ -356,7 +406,7 @@ func TestLimitePorPessoa(t *testing.T) {
 	f.seed([]byte("png"))
 	f.grant.Store(strings.Replace(allowed, `"imagesPerMinute":100`, `"imagesPerMinute":2`, 1))
 	now := time.Now()
-	f.edge.limiter.now = func() time.Time { return now }
+	f.edge.tvi.limiter.now = func() time.Time { return now }
 	f.wantHit([]byte("png"))
 	f.wantHit([]byte("png"))
 	// Outro token da mesma pessoa conta no mesmo limite.
@@ -372,7 +422,7 @@ func TestLimitePorPessoa(t *testing.T) {
 func TestDemoraDaAPITambemELembrada(t *testing.T) {
 	f := newFixture(t)
 	f.seed([]byte("png"))
-	f.edge.grants.client.Timeout = 1200 * time.Millisecond
+	f.edge.tvi.grants.client.Timeout = 1200 * time.Millisecond
 	f.delay.Store(int64(1500 * time.Millisecond))
 	f.wantAPI("API lenta")
 	started := time.Now()
@@ -387,9 +437,9 @@ func TestPermissoesTemLimiteDeMemoria(t *testing.T) {
 	f.seed([]byte("png"))
 	f.later(0)
 	f.wantHit([]byte("png"))
-	entries := f.edge.grants.entries
+	entries := f.edge.tvi.grants.entries
 	for i := len(entries); i < maxGrants; i++ {
-		entries[sha256.Sum256([]byte(strconv.Itoa(i)))] = &grantEntry{until: f.edge.grants.now().Add(time.Second)}
+		entries[sha256.Sum256([]byte(strconv.Itoa(i)))] = &grantEntry{until: f.edge.tvi.grants.now().Add(time.Second)}
 	}
 	response, _ := f.get(target, "Authorization", "Bearer mais.uma.pessoa")
 	if response.StatusCode != http.StatusTeapot || f.asked.Load() != 1 || len(entries) != maxGrants {
@@ -461,15 +511,15 @@ func TestTileRegravadoNaMesmaChave(t *testing.T) {
 
 func TestMemoriaRespeitaOLimite(t *testing.T) {
 	cache := newLRU(10)
-	cache.put("a", "1", []byte("aaaa"))
-	cache.put("b", "1", []byte("bbbb"))
-	cache.get("a", "1")
-	cache.put("c", "1", []byte("cccc"))
-	if cache.get("b", "1") != nil || cache.get("a", "1") == nil || cache.bytes() != 8 {
+	cache.put("a", "1", []byte("aaaa"), time.Time{})
+	cache.put("b", "1", []byte("bbbb"), time.Time{})
+	cache.get("a", "1", time.Now())
+	cache.put("c", "1", []byte("cccc"), time.Time{})
+	if cache.get("b", "1", time.Now()) != nil || cache.get("a", "1", time.Now()) == nil || cache.bytes() != 8 {
 		t.Errorf("descartou o item errado; %d bytes", cache.bytes())
 	}
-	cache.put("d", "1", make([]byte, 11))
-	if cache.get("a", "2") != nil || cache.bytes() != 4 {
+	cache.put("d", "1", make([]byte, 11), time.Time{})
+	if cache.get("a", "2", time.Now()) != nil || cache.bytes() != 4 {
 		t.Errorf("digest antigo mantido; %d bytes", cache.bytes())
 	}
 }

@@ -32,7 +32,7 @@ func TestContratoComAPython(t *testing.T) {
 	}
 	for _, item := range c.Tiles {
 		parsed, from, ok := parseTile(tileRequest(source + "/tiles/" + item.Path))
-		given := &grant{Layer: item.Layer, VisParams: []string{parsed.visparam}, Periods: []string{"WET", "DRY", "MONTH"}}
+		given := &grant{Layer: item.Layer, permission: permission{VisParams: []string{parsed.visparam}, Periods: []string{"WET", "DRY", "MONTH"}}}
 		given.Years.End = 2100
 		parsed, permitted := parsed.allowed(given)
 		if !ok || !permitted || from != source {
@@ -45,7 +45,7 @@ func TestContratoComAPython(t *testing.T) {
 
 func TestVisualizacaoOmitidaUsaADaFonte(t *testing.T) {
 	parsed, _, ok := parseTile(tileRequest(source + "/tiles/13/2900/4400?period=DRY&year=2020"))
-	given := &grant{Layer: "s2_harmonized", VisParams: []string{"tvi-red"}, DefaultVisParam: "tvi-red", Periods: []string{"DRY"}}
+	given := &grant{Layer: "s2_harmonized", permission: permission{VisParams: []string{"tvi-red"}, DefaultVisParam: "tvi-red", Periods: []string{"DRY"}}}
 	given.Years.Start, given.Years.End = 2020, 2020
 	parsed, permitted := parsed.allowed(given)
 	if !ok || !permitted || parsed.visparam != "tvi-red" || parsed.mode != "" {

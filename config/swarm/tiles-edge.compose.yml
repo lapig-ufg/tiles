@@ -1,8 +1,8 @@
-# tiles-edge: entrega em Go as imagens da inspeção do TVI que já estão em cache. Stack separada,
-# para ligar e desligar sem tocar na API do TVI nem na de tiles:
+# tiles-edge: entrega em Go as imagens que já estão em cache, na inspeção do TVI e na V2 da API de
+# tiles. Stack separada, para ligar e desligar sem tocar em nenhuma das duas:
 #
 #   ligar:    docker stack deploy -c config/swarm/tiles-edge.compose.yml prod_tiles_edge
-#   desligar: docker stack rm prod_tiles_edge   (o tráfego volta sozinho para a API do TVI)
+#   desligar: docker stack rm prod_tiles_edge   (o tráfego volta sozinho para as duas APIs)
 #
 # Pré-requisitos e conferência antes de ligar: tiles-edge/README.md
 version: '3.8'
@@ -11,11 +11,13 @@ services:
   edge:
     image: lapig/tiles-edge:${TILES_EDGE_TAG:-prod_latest}
     environment:
-      # Vazio = apenas repassa à API do TVI.
+      # Vazio = apenas repassa às duas APIs.
       EDGE_LAYERS: ${TILES_EDGE_LAYERS-landsat,s2_harmonized}
       EDGE_UPSTREAM: ${TVI_API_UPSTREAM:?informe o endereço interno da API do TVI}
-      EDGE_CACHE_BYTES: ${TILES_EDGE_CACHE_BYTES:-268435456}
-      GOMEMLIMIT: 450MiB
+      EDGE_TILES_UPSTREAM: ${TILES_API_UPSTREAM:-http://prod_tiles_tile:8080}
+      # De cada réplica, dividida pelas duas rotas. Réplicas no mesmo servidor repetem o conteúdo.
+      EDGE_CACHE_BYTES: ${TILES_EDGE_CACHE_BYTES:-1073741824}
+      GOMEMLIMIT: 2GiB
       REDIS_URL: redis://tile-valkey:6379
       S3_ENDPOINT: http://s3-tiles:8333
       S3_BUCKET: cache
@@ -46,6 +48,14 @@ services:
         - "traefik.http.routers.tiles-edge.tls=true"
         - "traefik.http.routers.tiles-edge.tls.certresolver=le"
         - "traefik.http.routers.tiles-edge.service=tiles-edge"
+        - "traefik.http.routers.tiles-edge-v2.rule=(Host(`tiles.lapig.iesa.ufg.br`) || Host(`tm1.lapig.iesa.ufg.br`) || Host(`tm2.lapig.iesa.ufg.br`) || Host(`tm3.lapig.iesa.ufg.br`) || Host(`tm4.lapig.iesa.ufg.br`) || Host(`tm5.lapig.iesa.ufg.br`)) && Method(`GET`) && PathRegexp(`^/api/v2/layers/(landsat|s2_harmonized)/[0-9]+/[0-9]+/[0-9]+$$`)"
+        # Acima de tiles-v2 e com as mesmas regras de passagem.
+        - "traefik.http.routers.tiles-edge-v2.priority=700"
+        - "traefik.http.routers.tiles-edge-v2.entrypoints=websecure"
+        - "traefik.http.routers.tiles-edge-v2.tls=true"
+        - "traefik.http.routers.tiles-edge-v2.tls.certresolver=le"
+        - "traefik.http.routers.tiles-edge-v2.middlewares=rate-limit-tiles@file,compress@file"
+        - "traefik.http.routers.tiles-edge-v2.service=tiles-edge"
         - "traefik.http.services.tiles-edge.loadbalancer.server.port=8080"
         - "traefik.http.services.tiles-edge.loadbalancer.passhostheader=true"
         - "traefik.http.services.tiles-edge.loadbalancer.healthcheck.path=/health"
@@ -61,9 +71,9 @@ services:
         condition: any
       resources:
         limits:
-          memory: 512m
+          memory: 2560m
         reservations:
-          memory: 128m
+          memory: 1g
 
 secrets:
   tiles_edge_s3_access_key:

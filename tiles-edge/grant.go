@@ -16,7 +16,9 @@ import (
 
 const (
 	// Retirar o acesso de alguém ou desativar uma fonte leva até este tempo para valer aqui.
-	grantTTL     = 5 * time.Second
+	grantTTL = 5 * time.Second
+	// A partir daqui a permissão é renovada em segundo plano: a demora da API não segura quem já a tem.
+	grantRenew   = 3 * time.Second
 	grantRetry   = time.Second
 	grantTimeout = 3 * time.Second
 	maxGrants    = 10000
@@ -27,30 +29,52 @@ var errRefused = errors.New("fonte não liberada pela API")
 
 var errFull = errors.New("permissões demais na memória")
 
-// grant é o que a API do TVI libera a uma pessoa em uma fonte de imagem.
-type grant struct {
-	Layer           string   `json:"layer"`
+// permission é o que pode ser visto em uma camada.
+type permission struct {
 	VisParams       []string `json:"visParams"`
 	DefaultVisParam string   `json:"defaultVisParam"`
 	Years           struct {
 		Start int `json:"start"`
 		End   int `json:"end"`
 	} `json:"years"`
-	Periods         []string `json:"periods"`
-	Person          string   `json:"person"`
-	ImagesPerMinute int      `json:"imagesPerMinute"`
+	Periods []string `json:"periods"`
+}
+
+// grant é o que uma API libera a quem pede. A do TVI responde por uma fonte de imagem, que tem uma
+// camada; a de tiles, por todas as camadas que o token alcança.
+type grant struct {
+	Layer string `json:"layer"`
+	permission
+	Layers map[string]permission `json:"layers"`
+
+	Person          string `json:"person"`
+	ImagesPerMinute int    `json:"imagesPerMinute"`
+	Unlimited       bool   `json:"unlimited"`
+	// TokenSeconds é quanto resta do token; a API do TVI não informa.
+	TokenSeconds *float64 `json:"tokenSeconds"`
 
 	headers http.Header
 }
 
 type grantEntry struct {
-	done  chan struct{}
-	until time.Time
-	grant *grant
-	err   error
+	done         chan struct{}
+	renew, until time.Time
+	next         *grantEntry // a renovação em curso ou que falhou
+	grant        *grant
+	err          error
 }
 
-// grants pergunta à API quem pode ver o quê e lembra a resposta por instantes. Um ponto pede
+// settled diz se a resposta chegou e é definitiva: liberação ou recusa, não uma falha ao perguntar.
+func (e *grantEntry) settled() bool {
+	select {
+	case <-e.done:
+		return e.err == nil || errors.Is(e.err, errRefused)
+	default:
+		return false
+	}
+}
+
+// grants pergunta a uma API quem pode ver o quê e lembra a resposta por instantes. Um ponto pede
 // centenas de imagens de uma vez: todas esperam a mesma pergunta.
 type grants struct {
 	client   *http.Client
@@ -78,15 +102,20 @@ func (g *grants) get(ctx context.Context, r *http.Request, source string) (*gran
 	now := g.now()
 	g.mu.Lock()
 	entry := g.entries[id]
-	if entry == nil || !entry.until.After(now) {
+	if entry != nil && entry.next != nil && (entry.next.settled() || !entry.until.After(now)) {
+		entry = entry.next
+		g.entries[id] = entry
+	}
+	switch {
+	case entry == nil || !entry.until.After(now):
 		if entry == nil && !g.hasRoom(now) {
 			g.mu.Unlock()
 			return nil, errFull
 		}
-		entry = &grantEntry{done: make(chan struct{}), until: now.Add(grantTTL)}
+		entry = g.start(r, source, now)
 		g.entries[id] = entry
-		// Sem o contexto do cliente: a desistência de quem perguntou não pode falhar os que esperam.
-		go g.ask(entry, g.request(r, source))
+	case entry.next == nil && !entry.renew.After(now) && entry.settled() && entry.err == nil:
+		entry.next = g.start(r, source, now)
 	}
 	g.mu.Unlock()
 	select {
@@ -95,6 +124,14 @@ func (g *grants) get(ctx context.Context, r *http.Request, source string) (*gran
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+// start pergunta sem o contexto do cliente: a desistência de quem perguntou não pode falhar os que
+// esperam.
+func (g *grants) start(r *http.Request, source string, now time.Time) *grantEntry {
+	entry := &grantEntry{done: make(chan struct{}), renew: now.Add(grantRenew), until: now.Add(grantTTL)}
+	go g.ask(entry, g.request(r, source), now)
+	return entry
 }
 
 // hasRoom descarta o que venceu, no máximo uma vez por segundo. Cheio, quem já tem permissão a
@@ -130,13 +167,18 @@ func (g *grants) request(r *http.Request, source string) *http.Request {
 	return request
 }
 
-func (g *grants) ask(entry *grantEntry, request *http.Request) {
+func (g *grants) ask(entry *grantEntry, request *http.Request, asked time.Time) {
 	entry.grant, entry.err = g.read(request)
+	g.mu.Lock()
 	if entry.err != nil && !errors.Is(entry.err, errRefused) {
-		g.mu.Lock()
 		entry.until = g.now().Add(grantRetry)
-		g.mu.Unlock()
+	} else if entry.err == nil && entry.grant.TokenSeconds != nil {
+		// Comparado em segundos: um token de duração enorme estouraria time.Duration.
+		if left := max(0, *entry.grant.TokenSeconds); left < grantTTL.Seconds() {
+			entry.until = asked.Add(time.Duration(left * float64(time.Second)))
+		}
 	}
+	g.mu.Unlock()
 	close(entry.done)
 }
 
@@ -156,7 +198,7 @@ func (g *grants) read(request *http.Request) (*grant, error) {
 	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(given); err != nil {
 		return nil, fmt.Errorf("permissão: %w", err)
 	}
-	if given.Layer == "" || given.Person == "" || given.ImagesPerMinute <= 0 {
+	if (given.Layer == "" && given.Layers == nil) || given.Person == "" || (given.ImagesPerMinute <= 0 && !given.Unlimited) {
 		return nil, errors.New("permissão: resposta incompleta")
 	}
 	return given, nil
@@ -170,7 +212,7 @@ func inherited(h http.Header) http.Header {
 		switch {
 		case strings.HasPrefix(name, "Access-Control-"), strings.HasPrefix(name, "Cross-Origin-"),
 			name == "Content-Security-Policy", name == "Origin-Agent-Cluster", name == "Referrer-Policy",
-			name == "Strict-Transport-Security", strings.HasPrefix(name, "X-Content-Type"),
+			name == "Strict-Transport-Security", name == "Vary", strings.HasPrefix(name, "X-Content-Type"),
 			name == "X-Dns-Prefetch-Control", name == "X-Download-Options", name == "X-Frame-Options",
 			name == "X-Permitted-Cross-Domain-Policies", name == "X-Xss-Protection":
 			out[name] = values

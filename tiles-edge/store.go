@@ -66,74 +66,89 @@ func newStore(c config) (*store, error) {
 
 // get devolve o PNG e se ele veio da memória. O índice é consultado sempre, então apagar ou
 // expirar um tile vale na hora, mesmo que os bytes ainda estejam aqui.
+//
+// Os registros gravados por versões antigas da API não trazem validade nem soma. Neles, como na API,
+// a prova de validade é o prazo do próprio registro no Valkey.
 func (s *store) get(ctx context.Context, key string) (data []byte, local bool, err error) {
 	pipe := s.redis.Pipeline()
 	index := pipe.HGetAll(ctx, "tile:"+key)
 	absence := pipe.Exists(ctx, "absence:"+key)
+	remaining := pipe.PTTL(ctx, "tile:"+key)
 	if _, err := pipe.Exec(ctx); err != nil {
 		return nil, false, fmt.Errorf("índice: %w", err)
 	}
 	meta := index.Val()
-	expiry, ok := parseExpiry(meta["expires_at"])
+	now := s.now()
+	expiry, ok := now.Add(remaining.Val()), remaining.Val() > 0
+	if value, stated := meta["expires_at"]; stated {
+		expiry, ok = parseExpiry(value)
+	}
 	// Com marca de ausência, a API valida a imagem antes de escolher entre as duas.
-	if absence.Val() > 0 || meta["s3_key"] == "" || !ok || !expiry.After(s.now()) {
+	if absence.Val() > 0 || meta["s3_key"] == "" || !ok || !expiry.After(now) {
 		return nil, false, errMiss
 	}
 	digest := meta["content_sha256"]
-	if digest != "" {
-		if data := s.local.get(key, digest); data != nil {
+	// A versão muda sempre que a imagem é regravada; sem ela, a memória não tem como saber.
+	version := digest
+	if created := meta["created"]; digest == "" && created != "" {
+		version = strings.Join([]string{meta["s3_key"], meta["size"], created}, "\x00")
+	}
+	if version != "" {
+		if data := s.local.get(key, version, now); data != nil {
 			return data, true, nil
 		}
 	}
-	data, err = s.download(ctx, meta["s3_key"])
+	data, until, err := s.download(ctx, meta["s3_key"])
 	if err != nil {
 		return nil, false, err
 	}
-	sum := sha256.Sum256(data)
-	actual := hex.EncodeToString(sum[:])
-	if digest != "" && digest != actual {
-		return nil, false, fmt.Errorf("objeto difere do índice")
-	}
 	if digest != "" {
-		s.local.put(key, actual, data)
+		if sum := sha256.Sum256(data); digest != hex.EncodeToString(sum[:]) {
+			return nil, false, fmt.Errorf("objeto difere do índice")
+		}
+	}
+	if version != "" {
+		s.local.put(key, version, data, until)
 	}
 	return data, false, nil
 }
 
-func (s *store) download(ctx context.Context, name string) ([]byte, error) {
+// download devolve o objeto e até quando ele vale; sem validade gravada nele, vale a do índice.
+func (s *store) download(ctx context.Context, name string) (data []byte, until time.Time, err error) {
 	select {
 	case s.reads <- struct{}{}:
 		defer func() { <-s.reads }()
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, until, ctx.Err()
 	}
 	body, info, _, err := s.s3.GetObject(ctx, s.bucket, name, minio.GetObjectOptions{})
 	if err != nil {
 		if minio.ToErrorResponse(err).StatusCode == http.StatusNotFound {
-			return nil, errMiss
+			return nil, until, errMiss
 		}
-		return nil, fmt.Errorf("armazenamento: %w", err)
+		return nil, until, fmt.Errorf("armazenamento: %w", err)
 	}
 	defer body.Close()
 	// A validade gravada no objeto também vale, como na API.
 	for name, value := range info.UserMetadata {
 		if strings.EqualFold(name, "expires_at") {
-			if expiry, ok := parseExpiry(value); !ok || !expiry.After(s.now()) {
-				return nil, errMiss
+			var ok bool
+			if until, ok = parseExpiry(value); !ok || !until.After(s.now()) {
+				return nil, until, errMiss
 			}
 		}
 	}
 	if info.Size > s.maxBytes {
-		return nil, errMiss
+		return nil, until, errMiss
 	}
-	data, err := io.ReadAll(io.LimitReader(body, s.maxBytes+1))
+	data, err = io.ReadAll(io.LimitReader(body, s.maxBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("armazenamento: %w", err)
+		return nil, until, fmt.Errorf("armazenamento: %w", err)
 	}
 	if len(data) == 0 || int64(len(data)) > s.maxBytes || (info.Size >= 0 && int64(len(data)) != info.Size) {
-		return nil, errMiss
+		return nil, until, errMiss
 	}
-	return data, nil
+	return data, until, nil
 }
 
 func parseExpiry(value string) (time.Time, bool) {
@@ -145,8 +160,9 @@ func parseExpiry(value string) (time.Time, bool) {
 }
 
 type lruItem struct {
-	key, digest string
-	data        []byte
+	key, version string
+	data         []byte
+	until        time.Time // zero: sem validade própria
 }
 
 // lru guarda os tiles usados há menos tempo, limitado pela soma dos bytes.
@@ -161,7 +177,7 @@ func newLRU(max int64) *lru {
 	return &lru{order: list.New(), items: map[string]*list.Element{}, max: max}
 }
 
-func (c *lru) get(key, digest string) []byte {
+func (c *lru) get(key, version string, now time.Time) []byte {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	element, ok := c.items[key]
@@ -169,7 +185,7 @@ func (c *lru) get(key, digest string) []byte {
 		return nil
 	}
 	item := element.Value.(*lruItem)
-	if item.digest != digest {
+	if item.version != version || !item.until.IsZero() && !item.until.After(now) {
 		c.remove(element)
 		return nil
 	}
@@ -177,7 +193,7 @@ func (c *lru) get(key, digest string) []byte {
 	return item.data
 }
 
-func (c *lru) put(key, digest string, data []byte) {
+func (c *lru) put(key, version string, data []byte, until time.Time) {
 	if int64(len(data)) > c.max {
 		return
 	}
@@ -186,7 +202,7 @@ func (c *lru) put(key, digest string, data []byte) {
 	if element, ok := c.items[key]; ok {
 		c.remove(element)
 	}
-	c.items[key] = c.order.PushFront(&lruItem{key, digest, data})
+	c.items[key] = c.order.PushFront(&lruItem{key, version, data, until})
 	c.size += int64(len(data))
 	for c.size > c.max {
 		c.remove(c.order.Back())

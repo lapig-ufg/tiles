@@ -11,18 +11,20 @@ import (
 )
 
 type config struct {
-	addr         string
-	adminAddr    string
-	upstream     *url.URL
-	layers       []string
-	redisURL     string
-	s3Endpoint   *url.URL
-	s3Bucket     string
-	s3AccessKey  string
-	s3SecretKey  string
-	cacheBytes   int64
-	maxTileBytes int64
-	lookup       time.Duration
+	addr      string
+	adminAddr string
+	upstream  *url.URL
+	// nil: a rota V2 da API de tiles não é atendida aqui.
+	tilesUpstream *url.URL
+	layers        []string
+	redisURL      string
+	s3Endpoint    *url.URL
+	s3Bucket      string
+	s3AccessKey   string
+	s3SecretKey   string
+	cacheBytes    int64
+	maxTileBytes  int64
+	lookup        time.Duration
 }
 
 // Camadas cujas chaves de cache este serviço sabe montar.
@@ -101,6 +103,11 @@ func loadConfig() (config, error) {
 	var err error
 	if c.upstream, err = httpURL("EDGE_UPSTREAM", "http://tvi-api:3000"); err != nil {
 		return c, err
+	}
+	if os.Getenv("EDGE_TILES_UPSTREAM") != "" {
+		if c.tilesUpstream, err = httpURL("EDGE_TILES_UPSTREAM", ""); err != nil {
+			return c, err
+		}
 	}
 	if c.s3Endpoint, err = httpURL("S3_ENDPOINT", "http://s3-tiles:8333"); err != nil {
 		return c, err

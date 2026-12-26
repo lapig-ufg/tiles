@@ -1,4 +1,5 @@
-// tiles-edge entrega as imagens da inspeção que já estão em cache e repassa o restante à API do TVI.
+// tiles-edge entrega as imagens que já estão em cache e repassa o restante: as da inspeção à API do
+// TVI, e as da V2 à API de tiles.
 package main
 
 import (
@@ -37,22 +38,20 @@ func run(c config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	m, log, transport := newMetrics(), &throttledLog{}, newTransport()
-	e := &edge{
-		layers: c.layers, lookup: c.lookup, metrics: m, log: log, limiter: newLimiter(),
-		grants: newGrants(c.upstream, transport), proxy: newProxy(c, transport, m, log),
-	}
+	m := newMetrics()
+	var s *store
 	if len(c.layers) > 0 {
-		s, err := newStore(c)
-		if err != nil {
+		var err error
+		if s, err = newStore(c); err != nil {
 			return err
 		}
 		defer s.redis.Close()
-		e.store = s
 		m.registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 			Name: "tiles_edge_memory_cache_bytes", Help: "Bytes de tiles em memória.",
 		}, func() float64 { return float64(s.local.bytes()) }))
 	}
+
+	e := newEdge(c, s, m, &throttledLog{}, newTransport())
 
 	// Métricas e saúde ficam em outra porta, que não é publicada no Traefik.
 	admin := http.NewServeMux()
@@ -67,7 +66,7 @@ func run(c config) error {
 	for _, server := range servers {
 		go func() { failed <- server.ListenAndServe() }()
 	}
-	slog.Info("tiles-edge iniciado", "endereço", c.addr, "api", c.upstream.String(), "camadas", c.layers)
+	slog.Info("tiles-edge iniciado", "endereço", c.addr, "api", c.upstream.String(), "v2", c.tilesUpstream != nil, "camadas", c.layers)
 
 	var err error
 	select {
