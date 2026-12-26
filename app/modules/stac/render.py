@@ -1,6 +1,4 @@
 import re
-import subprocess
-import sys
 from io import BytesIO
 from pathlib import Path
 
@@ -13,6 +11,7 @@ from rio_tiler.io import Reader
 from app.modules.bdc.visualization import PALETTE, visualize
 from app.modules.stac.catalog import ADAPTIVE
 from app.modules.stac.errors import NoData, Unavailable
+from app.modules.stac.raster_pool import OK, OUTSIDE, RasterReadError, pool
 
 _GDAL_OPTIONS = {
     'GDAL_DISABLE_READDIR_ON_OPEN': 'EMPTY_DIR',
@@ -55,25 +54,16 @@ def _local_path(source):
 def _read(source, recipe):
     if not _local_path(source).startswith('/vsicurl/'):
         return _read_dataset(source, recipe)
-    # O GDAL pode reter o GIL enquanto aguarda o servidor HTTP local de blocos.
-    args = [sys.executable, '-m', 'app.modules.stac.raster_worker', source]
     try:
-        result = subprocess.run(
-            args + [str(recipe[k]) for k in ('x', 'y', 'z')],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            timeout=45,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
+        status, payload = pool.read(source, recipe['x'], recipe['y'], recipe['z'], timeout=45)
+    except (TimeoutError, RasterReadError):
         raise Unavailable() from None
-    if result.returncode == 2:
+    if status == OUTSIDE:
         raise TileOutsideBounds()
-    if result.returncode or len(result.stdout) != 139264:
+    if status != OK:
         raise Unavailable()
-    values = np.frombuffer(result.stdout, dtype='<u2', count=65536).reshape(256, 256)
-    mask = np.unpackbits(np.frombuffer(result.stdout, dtype='uint8', offset=131072)).reshape(256, 256)
+    values = np.frombuffer(payload, dtype='<u2', count=65536).reshape(256, 256)
+    mask = np.unpackbits(np.frombuffer(payload, dtype='uint8', offset=131072)).reshape(256, 256)
     return np.ma.array(values, mask=mask)
 
 
