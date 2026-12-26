@@ -5,6 +5,8 @@ ASGI que inspeciona status e header `X-Error-Reason` nas respostas.
 """
 from __future__ import annotations
 
+import hashlib
+
 from prometheus_client import Counter, Gauge, Histogram
 
 
@@ -52,6 +54,14 @@ gee_admission_rejected_total = Counter(
 
 
 # -- Métricas do pool de Service Accounts do GEE ------------------------------
+
+def account_label(name: str) -> str:
+    """Resumo que identifica a conta em `/metrics`, que é público, sem expor o e-mail dela.
+
+    A correspondência com o nome está nas métricas do pool, restritas à administração.
+    """
+    return hashlib.sha256(name.encode()).hexdigest()[:12]
+
 
 gee_sa_http_429_total = Counter(
     "gee_sa_http_429_total",

@@ -210,6 +210,8 @@ número de SAs com cota disponível.
    ```bash
    curl -K ~/.tiles-admin http://localhost:8080/admin/gee/pool
    ```
+   Nas métricas, cada conta aparece pelo resumo `metric_label`, listado com o nome nas métricas do pool da
+   administração.
 5. Acompanhar `gee_sa_http_429_total` por SA: distribuição deve ficar
    mais equilibrada à medida que o pool absorve a carga.
 

@@ -43,3 +43,12 @@ def test_gee_sa_in_cooldown_gauge_exists():
         "gee_sa_in_cooldown", labels={"sa_name": "probe-sa@proj"}
     )
     assert val == 0.0
+
+
+def test_rotulo_da_metrica_nao_expoe_o_email_da_conta():
+    from app.core.metrics import account_label
+
+    label = account_label("conta@projeto.iam.gserviceaccount.com")
+    assert len(label) == 12 and "@" not in label
+    assert label == account_label("conta@projeto.iam.gserviceaccount.com")
+    assert label != account_label("outra@projeto.iam.gserviceaccount.com")
