@@ -215,15 +215,21 @@ class BdcService:
         validate_render_request(collection_id, item_id, profile_id, x, y, z, format_, quality, background)
         if format_ != 'png':
             return None
-        from .offline_tiles import read_tile, tile_key
+        from .absences import known_absence
+        from .offline_tiles import read_tile, renderer_revision, tile_key
         started = time.monotonic()
+        key = tile_key(collection_id, item_id, profile_id, z, x, y)
         stored = read_tile(collection_id, item_id, profile_id, z, x, y)
         if stored is None:
-            return None
+            context = dict(collection=collection_id, item=item_id, profile=profile_id, z=z, x=x, y=y)
+            data = known_absence(self.root, key, context, renderer_revision())
+            if data is None:
+                return None
+            return data, dict(cache='HIT', shared_cache='SKIPPED', shared_cache_reason='transparent_image',
+                              ms=(time.monotonic() - started) * 1000, ranges=0, bytes=0, key=key)
         data, expires_at = stored
         return data, dict(cache='HIT', shared_cache='HIT', ms=(time.monotonic() - started) * 1000,
-                          ranges=0, bytes=0, expires_at=expires_at,
-                          key=tile_key(collection_id, item_id, profile_id, z, x, y))
+                          ranges=0, bytes=0, expires_at=expires_at, key=key)
 
     def render(
         self,
@@ -255,7 +261,8 @@ class BdcService:
         if profile is None:
             raise ValueError("Composição indisponível para esta imagem")
         item = detail["item"]
-        from .offline_tiles import renderer_revision
+        from .absences import remember_absence
+        from .offline_tiles import renderer_revision, tile_key
         key = digest(
             dict(
                 version=1,
@@ -275,6 +282,11 @@ class BdcService:
         context = dict(collection=collection_id, item=item_id, profile=profile_id, z=z, x=x, y=y)
         revision = renderer_revision()
         diagnostic_path = path.with_suffix('.diagnostics.json')
+
+        def learn_absence(document):
+            if format_ == 'png':
+                remember_absence(self.root, tile_key(collection_id, item_id, profile_id, z, x, y), document)
+
         with file_lock(path.with_suffix(".lock")):
             if path.exists() and not _refresh:
                 data = path.read_bytes()
@@ -287,6 +299,7 @@ class BdcService:
                         document = None
                     if valid_diagnostics(document, context, revision, hashlib.sha256(data).hexdigest()):
                         stats['tile_diagnostics'] = document
+                        learn_absence(document)
                 return data, stats
             with self.remote() as remote:
                 raw_diagnostics = {}
@@ -318,6 +331,7 @@ class BdcService:
                 )
                 if document is not None:
                     stats['tile_diagnostics'] = document
+                    learn_absence(document)
         return data, stats
 
     def render_pixels(self, remote, item, profile, x, y, z, diagnostics=None):

@@ -157,3 +157,82 @@ def test_failed_sidecar_refresh_preserves_old_cache_pair(state, monkeypatch):
                                    _offline_lookup=False, _refresh=True)
     assert 'tile_diagnostics' not in stats
     assert sidecar.read_bytes() == old
+
+
+ABSENT_URL = '/api/bdc/tiles/landsat-2/scene/6/0/0.png?profile=rgb'
+
+
+@pytest.fixture
+def busy(state):
+    """Pedidos ao BDC com todas as vagas de geração ocupadas por outras leituras."""
+    from contextlib import ExitStack
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.modules.bdc.admission import admission
+    from app.modules.bdc.router import create_router
+
+    app = FastAPI()
+    app.include_router(create_router(state.service), prefix='/api/bdc')
+    with TestClient(app) as client:
+        def ask():
+            with ExitStack() as others:
+                others.enter_context(admission(state.service.root))
+                others.enter_context(admission(state.service.root))
+                return client.get(ABSENT_URL)
+
+        yield SimpleNamespace(ask=ask, free=lambda: client.get(ABSENT_URL))
+
+
+def test_known_empty_image_does_not_wait_for_a_generation_slot(state, monkeypatch, busy):
+    source_masks(state, monkeypatch)
+    assert busy.ask().status_code == 503
+    first = busy.free()
+
+    again = busy.ask()
+
+    assert (first.status_code, again.status_code) == (200, 200)
+    assert again.content == first.content
+    assert again.headers['X-Shared-Cache-Reason'] == first.headers['X-Shared-Cache-Reason'] == 'transparent_image'
+    assert again.headers['X-Range-Requests'] == '0'
+
+
+def test_campaign_preparation_also_teaches_which_images_are_empty(state, monkeypatch, busy):
+    source_masks(state, monkeypatch)
+    assert warm(state)['status'] == 'no_data'
+
+    assert busy.ask().status_code == 200
+
+
+@pytest.mark.parametrize('change', [
+    {'checked_at': '2020-01-01T00:00:00+00:00'}, {'item': 'other'}, {'raw_valid_pixels': 9},
+    {'content_sha256': '0' * 64}, {'renderer_revision': 'wrong'}, None,
+])
+def test_unproven_empty_image_is_generated_again(state, monkeypatch, busy, change):
+    source_masks(state, monkeypatch)
+    busy.free()
+    proof = next((state.service.root / 'absences').glob('*.json'))
+    proof.write_text('{' if change is None else json.dumps(json.loads(proof.read_text()) | change))
+
+    assert busy.ask().status_code == 503
+    assert busy.free().status_code == 200
+
+
+def test_image_that_appears_later_replaces_the_empty_one(state, monkeypatch):
+    render = state.service.render_pixels
+    source_masks(state, monkeypatch)
+    state.service.render('landsat-2', 'scene', 6, 0, 0, 'rgb', 'png')
+    monkeypatch.setattr(state.service, 'render_pixels', render)
+
+    data, stats = state.service.render('landsat-2', 'scene', 6, 0, 0, 'rgb', 'png', _refresh=True)
+
+    assert stats['shared_cache'] == 'STORED'
+    assert state.service.read_cached_tile('landsat-2', 'scene', 6, 0, 0, 'rgb', 'png')[0] == data
+
+
+def test_invisible_image_with_source_pixels_is_not_taken_as_empty(state, monkeypatch, busy):
+    source_masks(state, monkeypatch, masked=False, ndvi=True, value=float('nan'))
+    busy.free()
+
+    assert busy.ask().status_code == 503
