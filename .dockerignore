@@ -22,3 +22,5 @@ tiles-client/.angular/
 tiles-client/dist/
 .secrets*
 .env.*
+data/*.sqlite3
+data/celerybeat-schedule*

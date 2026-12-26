@@ -58,26 +58,20 @@ if os.environ.get("TILES_ENV") == "production":
     logger.remove()
     logger.add(sys.stderr, level="INFO", format=confi_format)
 
-try:
-    logger.add("/logs/tiles/tiles.log", rotation=rotation, level="INFO")
-except:
-    logger.add(
-        "./logs/tiles/tiles.log",
-        rotation=rotation,
-        level="INFO",
-    )
-try:
-    logger.add(
-        "/logs/tiles/tiles_WARNING.log",
-        level="WARNING",
-        rotation=rotation,
-    )
-except:
-    logger.add(
-        "./logs/tiles/tiles_WARNING.log",
-        level="WARNING",
-        rotation=rotation,
-    )
+
+def add_file_sink(name, level):
+    """O arquivo complementa a saída padrão: sem pasta gravável, o serviço continua sem ele."""
+    for directory in ("/logs/tiles", "./logs/tiles"):
+        try:
+            logger.add(f"{directory}/{name}", rotation=rotation, level=level)
+            return
+        except OSError:
+            continue
+    logger.warning("Sem permissão para gravar {} em /logs/tiles nem em ./logs/tiles", name)
+
+
+add_file_sink("tiles.log", "INFO")
+add_file_sink("tiles_WARNING.log", "WARNING")
 
 settings = Dynaconf(
     envvar_prefix=False,  # Sem prefixo - usa variáveis de ambiente diretamente

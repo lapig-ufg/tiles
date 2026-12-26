@@ -2,12 +2,6 @@
 
 cd /app
 
-# Atualiza código se necessário
-if [ "$AUTO_UPDATE" = "true" ]; then
-    git pull
-    pip install --no-cache-dir -r requirements.txt
-fi
-
 # Detecta número de CPUs disponíveis
 CPUS=$(nproc)
 WORKERS=${WORKERS:-$((CPUS * 2))}

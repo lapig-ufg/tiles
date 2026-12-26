@@ -128,6 +128,13 @@ jobs:
             lapig/${{ env.APPLICATION_NAME }}:${{ env.DOCKER_PATH }}_${{ env.LAST_COMMIT_HASH }} \
             /tmp/check_timezone.py
 
+      - name: Verify unprivileged runtime in production image
+        run: |
+          docker run --rm --entrypoint python -e PYTHONPATH=/app \
+            --mount "type=bind,src=$PWD/tests/container/check_runtime_user.py,dst=/tmp/check_runtime_user.py,readonly" \
+            lapig/${{ env.APPLICATION_NAME }}:${{ env.DOCKER_PATH }}_${{ env.LAST_COMMIT_HASH }} \
+            /tmp/check_runtime_user.py
+
       - name: Verify Redis transport in production image
         run: |
           docker run --rm --network host --entrypoint python \

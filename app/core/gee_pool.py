@@ -111,6 +111,12 @@ class ServiceAccountPool:
 
     def _discover_accounts(self) -> None:
         """Escaneia o diretório de service accounts e carrega as informações."""
+        # O glob devolve lista vazia, sem erro, quando não pode ler a pasta.
+        if os.path.isdir(self._sa_directory) and not os.access(self._sa_directory, os.R_OK | os.X_OK):
+            raise RuntimeError(
+                f"Pasta {self._sa_directory} sem permissão de leitura para o usuário {os.getuid()}"
+            )
+        unreadable = 0
         pattern = os.path.join(self._sa_directory, "*.json")
         files = sorted(glob.glob(pattern))
 
@@ -132,12 +138,17 @@ class ServiceAccountPool:
                     file_path=fp,
                 )
                 logger.info(f"SA descoberta: {name}")
+            except PermissionError as exc:
+                unreadable += 1
+                logger.error(f"Erro ao ler {fp}: {exc}")
             except (json.JSONDecodeError, OSError) as exc:
                 logger.error(f"Erro ao ler {fp}: {exc}")
 
         if not self._accounts:
             raise RuntimeError(
                 f"Nenhuma service account válida encontrada em {self._sa_directory}"
+                + (f": {unreadable} arquivo(s) sem permissão de leitura para o usuário {os.getuid()}"
+                   if unreadable else "")
             )
 
         logger.info(f"Pool GEE inicializado com {len(self._accounts)} service accounts")

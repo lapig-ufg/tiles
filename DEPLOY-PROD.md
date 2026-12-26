@@ -20,6 +20,16 @@
   executa `docker stack deploy`: o arquivo de stack não contém credenciais, e a implantação é
   recusada quando uma delas falta
 - [ ] Todos os 12 arquivos `.json` de SAs no diretório `.service-accounts/` de cada instância
+- [ ] Arquivos das contas legíveis pelo usuário 10001, com o qual os contêineres rodam. Conferir em cada nó,
+  antes do envio; o comando lista os que ele não consegue ler e deve terminar sem saída:
+
+  ```bash
+  docker run --rm --user 10001 --entrypoint sh -v /glusterfs/aplications/secrets/gee-sa-pool:/contas:ro \
+    lapig/tiles:prod_latest -c 'for f in /contas /contas/*.json; do test -r "$f" || echo "$f"; done'
+  ```
+
+  Para corrigir sem abrir os arquivos aos demais usuários: `setfacl -R -m u:10001:rX <pasta>` ou, sem suporte a
+  ACL no volume, `chgrp -R 10001 <pasta> && chmod -R g+rX <pasta>`
 - [ ] Redis/Valkey acessível (já existe — usado para coordenação do pool)
 - [ ] MongoDB com `vis_params` populado (já existe)
 
@@ -121,3 +131,24 @@ Se houver problema, reverter para o comportamento anterior:
 
 O pool é retrocompatível — se o Redis não estiver acessível, o worker tenta
 inicializar com a primeira SA disponível no diretório.
+
+## Usuário dos contêineres
+
+A imagem roda com o usuário 10001, sem privilégios de administrador. O código é somente leitura; o serviço grava em
+`/app/cache`, `/app/data`, `/logs/tiles` e `/tmp`. Uma pasta do servidor montada em um desses caminhos precisa pertencer
+ao 10001. Sem permissão em `/logs/tiles`, o serviço continua no ar e registra só na saída padrão.
+
+Se um serviço não subir por permissão, `user: "0"` em `x-common-config`, no arquivo da stack, devolve o
+comportamento anterior até a correção da pasta.
+
+## Atualização das bibliotecas
+
+`requirements.in` declara as dependências diretas; `requirements.txt` e `docker/v2/constraints.txt` são gerados a partir
+dele e de `requirements-v2.txt`. O primeiro comando está no próprio `requirements.in`; o segundo:
+
+```bash
+uv pip compile requirements-v2.txt -c requirements.txt -o docker/v2/constraints.txt \
+  --python-version 3.12 --no-annotate --no-header --upgrade
+```
+
+As falhas de segurança publicadas aparecem com `uvx pip-audit -r requirements.txt --no-deps --disable-pip`.
