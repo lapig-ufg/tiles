@@ -3,7 +3,7 @@ API endpoints for visualization parameters management
 Allows CRUD operations on vis_params stored in MongoDB
 """
 from datetime import datetime
-from typing import List, Optional, Dict, Any
+from typing import Annotated, List, Optional, Dict, Any
 
 from fastapi import APIRouter, HTTPException, Query, BackgroundTasks
 from pydantic import BaseModel, Field, field_validator
@@ -14,7 +14,7 @@ from app.core.mongodb import get_database
 from app.models.vis_params import (
     VisParamDocument, BandConfig, VisParam,
     SatelliteVisParam, LandsatCollectionMapping,
-    SentinelCollectionMapping
+    SentinelCollectionMapping, VisParamName, valid_name
 )
 from app.visualization.vis_params_db import vis_params_manager
 
@@ -28,7 +28,7 @@ router = APIRouter(
 # Request/Response Models
 class VisParamCreateRequest(BaseModel):
     """Request to create a new visualization parameter"""
-    name: str = Field(..., description="Unique name identifier")
+    name: VisParamName = Field(..., description="Unique name identifier")
     display_name: str = Field(..., description="Human-readable display name")
     description: Optional[str] = Field(None, description="Description")
     category: str = Field(..., description="Category (sentinel2, landsat)")
@@ -507,7 +507,7 @@ async def test_vis_params(request: VisParamTestRequest):
 async def clone_vis_param(
     name: str,
     background_tasks: BackgroundTasks,
-    new_name: str = Query(..., description="Name for the cloned vis param")
+    new_name: Annotated[VisParamName, Query(description="Name for the cloned vis param")]
 ):
     """
     Clone an existing visualization parameter with a new name
@@ -614,6 +614,7 @@ async def import_vis_params(
         
         for param in data["vis_params"]:
             try:
+                valid_name(param["_id"])
                 # Check if exists
                 existing = await collection.find_one({"_id": param["_id"]})
                 

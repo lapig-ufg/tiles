@@ -1,10 +1,24 @@
 """
 MongoDB models for visualization parameters
 """
+import re
 from datetime import datetime
-from typing import List, Optional, Dict, Any, Union, Literal
+from typing import Annotated, List, Optional, Dict, Any, Union, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
+
+# O nome compõe a chave das imagens guardadas e chega pela URL de cada bloco.
+VISPARAM_PATTERN = re.compile(r"[\w .-]{1,100}")
+
+
+def valid_name(name: str) -> str:
+    """O padrão do Pydantic usa outro motor, que aceita acentos separados da letra."""
+    if not VISPARAM_PATTERN.fullmatch(name):
+        raise ValueError("Invalid name")
+    return name
+
+
+VisParamName = Annotated[str, AfterValidator(valid_name)]
 
 
 class BandConfig(BaseModel):

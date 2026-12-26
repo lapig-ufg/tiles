@@ -100,3 +100,45 @@ def test_listagem_exclui_configuracoes_de_colecoes_e_preserva_filtros(api, monke
     assert response.status_code == 200
     assert [document['_id'] for document in response.json()] == expected
     assert all(document['name'] and document['category'] for document in response.json())
+
+
+@pytest.mark.parametrize(('name', 'accepted'), [
+    ('tvi-red 2.0', True),
+    ('vegetação', True),
+    ('vegetac\u0327a\u0303o', False),
+    ('a\u200db', False),
+    ('a\n', False),
+    ('ndvi:verao', False),
+    ('a/b', False),
+    ('x' * 101, False),
+])
+def test_so_cria_nome_que_a_rota_de_imagem_aceita(client, api, monkeypatch, name, accepted):
+    status = 200 if accepted else 422
+    body = {
+        'name': name, 'display_name': 'Exemplo', 'category': 'sentinel2',
+        'vis_params': {'bands': ['B4'], 'min': [0], 'max': [1]},
+    }
+    assert client.post('/api/vis-params/', json=body).status_code == status
+    assert client.post('/api/vis-params/clone/origem', params={'new_name': name}).status_code == status
+
+
+def test_importacao_recusa_o_nome_que_a_rota_de_imagem_nao_aceita(api, monkeypatch):
+    collection = mongomock.MongoClient().tvi.vis_params
+
+    class AsyncCollection:
+        async def find_one(self, *args):
+            return collection.find_one(*args)
+
+        async def replace_one(self, *args, **options):
+            return collection.replace_one(*args, **options)
+
+    monkeypatch.setattr(api, 'get_database', lambda: SimpleNamespace(vis_params=AsyncCollection()))
+    monkeypatch.setattr(api, 'vis_params_manager', Mock())
+    app = FastAPI()
+    app.include_router(api.router)
+    for dependency in api.router.dependencies:
+        app.dependency_overrides[dependency.dependency] = lambda: True
+    response = TestClient(app).post('/api/vis-params/import', json={'vis_params': [{'_id': 'a:b'}, {'_id': 'a-b'}]})
+    assert response.status_code == 200, response.text
+    assert [document['_id'] for document in collection.find()] == ['a-b']
+    assert [error['name'] for error in response.json()['errors']] == ['a:b']

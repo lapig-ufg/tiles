@@ -32,6 +32,7 @@ from app.core.gee_admission import GoogleAdmissionError
 from app.core.metrics import observe_cache_hit
 from app.middleware.rate_limiter import limit_imagery
 from app.core.gee_pool import gee_retry
+from app.models.vis_params import VISPARAM_PATTERN
 from app.utils.ee_compute import compute_value
 from app.utils.ee_tile_fetch import fetch_tile_with_rotation
 from app.utils.http import EarthEngineRateLimitedError
@@ -47,7 +48,6 @@ from app.visualization.vis_params_loader import get_visparams, generate_landsat_
 CATALOG_TTL = 12 * 3600          # 12 horas para cache de catálogo
 # Coordenada, raio e datas livres dão chaves sem fim; cada resposta ocupa até cerca de 44 KB.
 CATALOG_MAX_ENTRIES = 5_000
-VISPARAM_NAME = re.compile(r"[\w .-]{1,100}")
 LAYERS = {"s2_harmonized", "landsat"}
 MAX_DATE_RANGE_DAYS = 540        # 18 meses
 # O imageId vai para ee.Image com a credencial do serviço, que também lê assets privados: só o catálogo
@@ -160,7 +160,7 @@ def scene_request(layer: str, image_id: str, visparam: str | None,
     # Default visparam por layer
     if visparam is None:
         visparam = "tvi-red" if layer == "s2_harmonized" else "landsat-tvi-false"
-    elif not VISPARAM_NAME.fullmatch(visparam):
+    elif not VISPARAM_PATTERN.fullmatch(visparam):
         raise HTTPException(400, "visparam inválido")
 
     return visparam, _tile_cache_key(layer, image_id, visparam, x, y, z)
