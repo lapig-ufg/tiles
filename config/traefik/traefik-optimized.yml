@@ -28,12 +28,15 @@ http:
       compress:
         excludedContentTypes:
           - text/event-stream
+          - image/png    # PNG já é comprimido: recomprimir só gasta CPU
     
     # Cache headers para tiles
+    # Cache-Control vem da aplicação (app/core/tile_response.py). Definido aqui, ele
+    # sobrescrevia o `no-store` dos erros 503 e das quadrículas sem dados, e o navegador
+    # guardava essas respostas por 30 dias.
     cache-headers-tiles:
       headers:
         customResponseHeaders:
-          Cache-Control: "public, max-age=2592000, immutable"  # 30 dias
           Vary: "Accept-Encoding"
           X-Content-Type-Options: "nosniff"
     
