@@ -13,6 +13,7 @@ k3s/
 tests/
 config/
 .github/
+tiles-edge/
 docs/
 
 poc/
