@@ -14,6 +14,7 @@ from shapely.ops import transform
 from .catalog import STAC, parse_acquisition_datetime
 from .collection_policy import CMASK_COLLECTIONS, is_cbers, supports_criterion
 from .profiles import profiles
+from .raster_index import load_index
 from .transport import RangeBridge
 from .visualization import GDAL_OPTIONS
 
@@ -114,7 +115,7 @@ def read_quality(remote, item, geometry, collection):
     if not asset:
         return rejected if cbers else dict(eligible=False, reason='Máscara de qualidade indisponível')
     with RangeBridge(remote) as bridge, rasterio.Env(**GDAL_OPTIONS):
-        with rasterio.open(bridge.url(asset['href'])) as src:
+        with rasterio.open(load_index(bridge.url(asset['href']))) as src:
             if cbers:
                 # Os metadados STAC de SR descrevem outro codec; 255 nativo é nuvem, não nodata.
                 if src.driver != 'GTiff' or src.crs is None or src.count != 1 or src.nodata not in (None, 0):
@@ -164,7 +165,7 @@ def read_coverage(remote, item, geometry, catalog_collection, check=None):
             asset = item.get('assets', {}).get(band, {})
             if not asset.get('href'):
                 return dict(result, reason='Raster de visualização indisponível')
-            with rasterio.open(bridge.url(asset['href'])) as src:
+            with rasterio.open(load_index(bridge.url(asset['href']))) as src:
                 if src.driver != 'GTiff' or src.crs is None:
                     return dict(result, reason='Raster georreferenciado incompatível')
                 project = Transformer.from_crs(4326, src.crs, always_xy=True)

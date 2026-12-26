@@ -20,6 +20,7 @@ from .catalog import STAC, parse_acquisition_datetime, tile_region
 from .collection_policy import is_cbers, supports_criterion
 from .native_grid import sample_centers
 from .profiles import collection_summary, profiles
+from .raster_index import load_index
 from .transport import RangeBridge, Transport, atomic_write, digest, file_lock
 from .visualization import GDAL_OPTIONS, visualize
 
@@ -344,7 +345,7 @@ def render_pixels(remote, item, profile, x, y, z, diagnostics=None):
                     url
                 ).hostname != "data.inpe.br" or "tiff" not in asset.get("type", ""):
                     raise ValueError("Asset não é um COG público do BDC")
-                with Reader(bridge.url(url)) as reader:
+                with Reader(load_index(bridge.url(url))) as reader:
                     if profile.get('native_rgb'):
                         colors = tuple(color.name for color in reader.dataset.colorinterp)
                         if (colors not in {('red', 'green', 'blue'), ('red', 'green', 'blue', 'alpha')}
