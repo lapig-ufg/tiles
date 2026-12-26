@@ -17,3 +17,17 @@ def test_request_id_var_set_and_reset_is_safe():
 
     request_id_var.reset(token)
     assert request_id_var.get() == "-"
+
+
+def test_identificador_fora_do_formato_e_trocado():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.middleware.request_id import RequestIdMiddleware
+
+    app = FastAPI()
+    app.add_middleware(RequestIdMiddleware)
+    client = TestClient(app)
+    for received in ("x" * 200, "a | rid: forjado", "ação".encode("latin-1")):
+        answered = client.get("/", headers={"X-Request-ID": received}).headers["x-request-id"]
+        assert len(answered) == 36 and " " not in answered

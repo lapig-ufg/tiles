@@ -1,6 +1,7 @@
 """Request ID middleware + ContextVar para propagação em logs estruturados."""
 from __future__ import annotations
 
+import re
 from contextvars import ContextVar
 from uuid import uuid4
 
@@ -11,10 +12,11 @@ from starlette.types import ASGIApp
 # Valor default `"-"` (não string vazia) para evitar que formatters com
 # `{extra[request_id]}` gerem espaços estranhos fora de contexto de request.
 request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
+_ACCEPTED = re.compile(r"[\w.:-]{1,128}", re.ASCII)
 
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
-    """Lê `X-Request-ID` do header; gera UUID v4 se ausente.
+    """Lê `X-Request-ID` do header; gera UUID v4 se ausente ou fora do formato.
 
     Propaga via `request_id_var` (contextvar) para que loguru e OTLP
     possam incluir o valor em cada record dentro da corrotina da request.
@@ -27,7 +29,8 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
         self.header_name = header_name
 
     async def dispatch(self, request: Request, call_next):
-        rid = request.headers.get(self.header_name.lower()) or str(uuid4())
+        received = request.headers.get(self.header_name.lower(), "")
+        rid = received if _ACCEPTED.fullmatch(received) else str(uuid4())
         token = request_id_var.set(rid)
         try:
             response = await call_next(request)

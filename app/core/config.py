@@ -41,7 +41,7 @@ def start_logger():
     # Adiciona sink do Loguru -> OTLP (se OTEL estiver ativo)
     otel_sink = create_loguru_otel_sink()
     if otel_sink is not None:
-        logger.add(otel_sink, level="INFO")
+        logger.add(otel_sink, level="INFO", diagnose=False)
         logger.info("OTEL logging ativado - exportando logs via OTLP")
 
     logger.info(f"The system is operating in mode {type_logger}")
@@ -56,14 +56,17 @@ rotation = "500 MB"
 
 if os.environ.get("TILES_ENV") == "production":
     logger.remove()
-    logger.add(sys.stderr, level="INFO", format=confi_format)
+    logger.add(sys.stderr, level="INFO", format=confi_format, diagnose=False)
 
 
 def add_file_sink(name, level):
-    """O arquivo complementa a saída padrão: sem pasta gravável, o serviço continua sem ele."""
+    """O arquivo complementa a saída padrão: sem pasta gravável, o serviço continua sem ele.
+
+    Com `diagnose`, o Loguru grava o valor das variáveis de cada chamada, inclusive credenciais.
+    """
     for directory in ("/logs/tiles", "./logs/tiles"):
         try:
-            logger.add(f"{directory}/{name}", rotation=rotation, level=level)
+            logger.add(f"{directory}/{name}", rotation=rotation, level=level, diagnose=False)
             return
         except OSError:
             continue
