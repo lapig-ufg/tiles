@@ -131,6 +131,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     default_response_class=ORJSONResponse,
     lifespan=lifespan,
+    # Um JSON enviado sem Content-Type continua aceito.
+    strict_content_type=False,
     title="Tiles API - High Performance",
     version="2.0",
     docs_url="/docs",

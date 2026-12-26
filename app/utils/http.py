@@ -18,6 +18,14 @@ class EarthEngineRateLimitedError(Exception):
         self.retry_after = retry_after
 
 
+async def _single_attempt(request, handler):
+    """O aiohttp repete por conta própria o GET interrompido, sem reservar outra vaga no orçamento."""
+    try:
+        return await handler(request)
+    except (aiohttp.ClientOSError, aiohttp.ServerDisconnectedError) as exc:
+        raise aiohttp.ClientConnectionError(str(exc)) from exc
+
+
 async def http_get_bytes(
     url: str,
     *,
@@ -41,7 +49,7 @@ async def http_get_bytes(
     for attempt in range(max_retries):
         try:
             async with async_google_request(project=budget, background=background) as lease:
-                async with aiohttp.ClientSession(timeout=client_timeout) as session:
+                async with aiohttp.ClientSession(timeout=client_timeout, middlewares=(_single_attempt,)) as session:
                     async with session.get(url, allow_redirects=False) as response:
                         await lease.aresponse(response.status, response.headers.get('Retry-After'),
                                               content=await response.content.read(16384) if response.status == 429 else None)

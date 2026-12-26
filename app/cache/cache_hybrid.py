@@ -116,10 +116,13 @@ class HybridTileCache:
             "use_ssl": settings.get("S3_USE_SSL", True),
             "verify": settings.get("S3_VERIFY_SSL", True),
             # A fila tem orçamento limitado; retries internos prolongam sua ocupação.
+            # Servidores compatíveis com S3 podem recusar as somas de verificação padrão do botocore.
             "config": BotoConfig(
                 connect_timeout=2,
                 read_timeout=10,
                 retries={"total_max_attempts": 1, "mode": "standard"},
+                request_checksum_calculation="when_required",
+                response_checksum_validation="when_required",
             ),
         }
 

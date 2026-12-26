@@ -322,7 +322,8 @@ def test_cdse_signature_matches_boto3(monkeypatch):
     client = boto3.session.Session().client(
         's3', endpoint_url='https://eodata.dataspace.copernicus.eu', region_name='default',
         aws_access_key_id='test', aws_secret_access_key='fixture',
-        config=Config(signature_version='s3v4', s3={'addressing_style': 'path'}),
+        config=Config(signature_version='s3v4', s3={'addressing_style': 'path'},
+                      request_checksum_calculation='when_required', response_checksum_validation='when_required'),
     )
 
     def compare(request, **kwargs):

@@ -1,4 +1,5 @@
 import sys
+from functools import wraps
 from pathlib import Path
 from importlib import import_module
 from types import ModuleType, SimpleNamespace
@@ -31,21 +32,21 @@ def api(monkeypatch):
 
 
 @pytest.fixture
-def client(api):
+def client(api, monkeypatch):
     vis_params = api
+
+    def selected_endpoint(original):
+        @wraps(original)
+        async def endpoint(**kwargs):
+            return {'endpoint': original.__name__}
+        return endpoint
+
+    for route in vis_params.router.routes:
+        monkeypatch.setattr(route, 'endpoint', selected_endpoint(route.endpoint))
     app = FastAPI()
     app.include_router(vis_params.router)
     for dependency in vis_params.router.dependencies:
         app.dependency_overrides[dependency.dependency] = lambda: True
-
-    def selected_endpoint(name):
-        async def endpoint(**kwargs):
-            return {'endpoint': name}
-        return endpoint
-
-    for route in app.routes:
-        if hasattr(route, 'dependant'):
-            route.dependant.call = selected_endpoint(route.endpoint.__name__)
     return TestClient(app)
 
 

@@ -98,7 +98,8 @@ class SyncTileCache:
                 use_ssl=settings.get('S3_USE_SSL', True),
                 verify=settings.get('S3_VERIFY_SSL', True),
                 config=Config(connect_timeout=min(3, self.io_timeout), read_timeout=self.io_timeout,
-                              retries={'total_max_attempts': 1, 'mode': 'standard'}),
+                              retries={'total_max_attempts': 1, 'mode': 'standard'},
+                              request_checksum_calculation='when_required', response_checksum_validation='when_required'),
             )
             self._resources.callback(self.s3.close)
             return self

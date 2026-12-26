@@ -261,6 +261,8 @@ def private_client(config, endpoint):
                 retries={"total_max_attempts": 1},
                 max_pool_connections=8,
                 s3={"addressing_style": "path"},
+                request_checksum_calculation="when_required",
+                response_checksum_validation="when_required",
             ),
         )
     except (OSError, ValueError, BotoCoreError):

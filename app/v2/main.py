@@ -60,6 +60,7 @@ def create_app(config: V2Config | None = None, dependencies: object = None) -> F
         openapi_url=None,
         lifespan=lifespan,
         redirect_slashes=False,
+        strict_content_type=False,
     )
     app.state.config = V2Config.from_env() if config is None else config
     app.state.dependencies = dependencies
