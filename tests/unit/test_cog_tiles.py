@@ -1,6 +1,7 @@
 import io
 import re
 import socket
+import struct
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -24,7 +25,8 @@ from app.modules.bdc import offline_tiles, selection_jobs
 from app.modules.bdc.read_pool import read_pool
 from app.modules.bdc.selection_jobs import OriginBusy
 from app.modules.cog import router as cog
-from app.modules.cog import transport
+from app.modules.cog import directories, transport
+from app.modules.cog.directories import check_directories
 from app.modules.cog.tiles import ComposedTile, Renderer, tile_key
 from app.modules.cog.transport import Headers, Origins, RemoteFile, SourceRefused, SourceUnavailable
 from app.v2.gateway import SERVICE, Principal
@@ -218,6 +220,141 @@ def test_limita_o_que_se_le_de_um_arquivo(archive, monkeypatch):
     monkeypatch.setattr(transport, "MAX_FILE_BYTES", 1000)
     with pytest.raises(SourceRefused):
         Renderer(Origins(archive)).render(tile())
+
+
+def directories_of(*entries, big=False, last=0):
+    """Diretórios TIFF encadeados, com as etiquetas dadas; ``last`` é o próximo do último."""
+    head = struct.pack("<2sHHHQ", b"II", 43, 8, 0, 16) if big else struct.pack("<2sHI", b"II", 42, 8)
+    sizes = [16 + 20 * len(tags) if big else 6 + 12 * len(tags) for tags in entries]
+    body, at = b"", len(head)
+    for size, tags in zip(sizes, entries):
+        at += size
+        following = last if tags is entries[-1] else at
+        body += struct.pack("<Q" if big else "<H", len(tags))
+        body += b"".join(struct.pack("<HHQQ" if big else "<HHII", tag, 4, 1, value) for tag, value in tags.items())
+        body += struct.pack("<Q" if big else "<I", following)
+    return io.BytesIO(head + body)
+
+
+BLOCK = {256: 1000, 257: 1000, 258: 16, 277: 1, 322: 512, 323: 512}
+MASK = {254: 4, 256: 65000, 257: 65000, 258: 1, 277: 1, 322: 65000, 323: 65000}
+
+
+@pytest.mark.parametrize("big", [False, True])
+def test_confere_os_blocos_de_todos_os_niveis_e_mascaras(big):
+    check_directories(directories_of(BLOCK, {**BLOCK, 322: 256, 323: 256}, big=big))
+    for unsafe in (MASK, {**BLOCK, 322: 60000, 323: 60000}, {**BLOCK, 277: 1000}, {256: 60000, 257: 60000, 258: 8}):
+        with pytest.raises(SourceRefused):
+            check_directories(directories_of(BLOCK, unsafe, big=big))
+    # Bandas em blocos separados: abrir um não traz os demais.
+    check_directories(directories_of({**BLOCK, 277: 1000, 284: 2}, big=big))
+
+
+def test_recusa_diretorios_em_circulo_ou_cortados():
+    with pytest.raises(SourceRefused):
+        check_directories(directories_of(BLOCK, last=8))
+    with pytest.raises(SourceRefused):
+        check_directories(io.BytesIO(directories_of(BLOCK).getvalue()[:40]))
+
+
+def test_bloco_grande_so_no_nivel_reduzido_nao_e_lido(tmp_path, archive, monkeypatch):
+    with rasterio.Env(GDAL_TIFF_OVR_BLOCKSIZE=1024):
+        path = raster(tmp_path / "nivel.tif", 300, options=dict(driver="GTiff", TILED="YES", BLOCKXSIZE=256,
+                                                               BLOCKYSIZE=256))
+        with rasterio.open(path, "r+") as target:
+            target.build_overviews([2, 4])
+    archive.files[f"{HOST}/nivel.tif"] = path.read_bytes()
+    assert Renderer(Origins(archive)).render(tile("nivel.tif"))
+    monkeypatch.setattr(directories, "MAX_BLOCK_BYTES", 1024 * 1024)
+    with pytest.raises(SourceRefused):
+        Renderer(Origins(archive)).render(tile("nivel.tif"))
+
+
+class Dripping(io.BytesIO):
+    """Corpo que chega aos poucos, sem nunca passar do prazo entre um recebimento e outro."""
+
+    def read1(self, size=-1):
+        time.sleep(0.01)
+        return super().read1(1)
+
+
+def test_a_leitura_tem_prazo_total(monkeypatch):
+    class Slow:
+        def request(self, method, url, headers, **options):
+            return urllib3.HTTPResponse(Dripping(b"x" * 1000), status=206, preload_content=False,
+                                        headers={"Content-Range": "bytes 0-999/1000"})
+
+    monkeypatch.setattr(transport, "FILE_SECONDS", 0.1)
+    started = time.monotonic()
+    with ThreadPoolExecutor(1) as pool, pytest.raises(SourceUnavailable):
+        RemoteFile(f"{HOST}/r.tif", Origins(Slow()), Headers(), pool)
+    assert time.monotonic() - started < 1
+
+
+def test_o_cabecalho_da_resposta_tem_prazo_total(monkeypatch):
+    monkeypatch.setattr(transport, "ANSWER_SECONDS", 0.2)
+    ours, theirs = socket.socketpair()
+    stop = threading.Event()
+
+    def drip():
+        try:
+            theirs.sendall(b"HTTP/1.1 200 OK\r\nX-Longo: ")
+            while not stop.wait(0.02):
+                theirs.sendall(b"x")
+        except OSError:
+            pass
+
+    connection = transport.PublicConnection("acervo.exemplo.org")
+    connection.sock = ours
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(drip)
+        try:
+            connection.request("GET", "/")
+            started = time.monotonic()
+            with pytest.raises(urllib3.exceptions.ReadTimeoutError):
+                connection.getresponse()
+            assert time.monotonic() - started < 2
+        finally:
+            stop.set()
+            ours.close()
+            theirs.close()
+
+
+def test_recusa_de_uma_autorizacao_nao_vale_para_quem_espera(archive):
+    headers, entered, answer = Headers(), threading.Event(), threading.Event()
+
+    def refused():
+        entered.set()
+        answer.wait(5)
+        raise SourceRefused("A origem respondeu HTTP 403")
+
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(headers.get, "a", refused)
+        entered.wait(5)
+        second = pool.submit(headers.get, "a", lambda: "começo")
+        time.sleep(0.05)
+        answer.set()
+        assert second.result(5) == "começo"
+        with pytest.raises(SourceRefused):
+            first.result(5)
+
+
+def test_a_falha_de_um_arquivo_espera_as_leituras_em_curso(archive):
+    del archive.files[f"{HOST}/r.tif"]
+    original = archive.request
+
+    def slow(method, url, headers, **options):
+        if not url.endswith("r.tif"):
+            time.sleep(0.05)
+        return original(method, url, headers, **options)
+
+    archive.request = slow
+    meter = transport.Meter()
+    with pytest.raises(SourceRefused):
+        Renderer(Origins(archive)).render(tile(), meter=meter)
+    received = meter.bytes
+    time.sleep(0.3)
+    assert received > 0 and meter.bytes == received and archive.active == 0
 
 
 def test_as_leituras_de_uma_origem_respeitam_as_vagas(archive, monkeypatch):
@@ -480,5 +617,7 @@ def test_a_composicao_que_quebra_informa_o_que_ja_foi_lido(service, archive, mon
     [f"{HOST}/{name}.tif?sig={'x' * 9000}" for name in "rgb"],
 ])
 def test_recusa_assinatura_de_outro_arquivo(service, archive, change):
-    assert service.ask(signed=change).status_code == 422
+    refused = service.ask(signed=change)
+    assert refused.status_code == 422 and refused.json()["detail"][0]["loc"]
+    assert "sig=" not in refused.text
     assert not archive.requests

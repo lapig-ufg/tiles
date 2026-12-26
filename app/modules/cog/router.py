@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
 from PIL import Image
 from pydantic import Field, model_validator
@@ -73,7 +74,17 @@ class Admission:
 
 
 admission = Admission(RENDERS)
-router = APIRouter(route_class=BdcRoute, dependencies=[Depends(require_service)])
+
+
+class SignedRoute(BdcRoute):
+    """A resposta de erro costuma repetir o que recebeu, e aqui isso exporia a autorização de leitura."""
+
+    def invalid(self, exc: RequestValidationError) -> RequestValidationError:
+        return RequestValidationError([{name: error[name] for name in ("type", "loc", "msg")}
+                                       for error in exc.errors()])
+
+
+router = APIRouter(route_class=SignedRoute, dependencies=[Depends(require_service)])
 
 
 def _transparent(data: bytes) -> bool:

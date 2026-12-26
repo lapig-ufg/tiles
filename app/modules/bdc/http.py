@@ -5,6 +5,9 @@ from fastapi.routing import APIRoute
 
 
 class BdcRoute(APIRoute):
+    def invalid(self, exc: RequestValidationError) -> RequestValidationError:
+        return exc
+
     def get_route_handler(self):
         handler = super().get_route_handler()
 
@@ -12,7 +15,7 @@ class BdcRoute(APIRoute):
             try:
                 return await handler(request)
             except RequestValidationError as exc:
-                response = await request_validation_exception_handler(request, exc)
+                response = await request_validation_exception_handler(request, self.invalid(exc))
                 response.headers["Cache-Control"] = "no-store"
                 return response
             except HTTPException as exc:

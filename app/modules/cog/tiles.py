@@ -20,15 +20,15 @@ from rio_tiler.constants import WEB_MERCATOR_TMS
 from app.modules.bdc.transport import digest
 from app.modules.bdc.visualization import PALETTE, visualize
 
+from .directories import check_directories
 from .transport import (
-    MAX_URL_LENGTH, Headers, Meter, Origins, RemoteFile, SourceChanged, SourceRefused, SourceUnavailable, origin_lease,
-    validate_url,
+    MAX_URL_LENGTH, Headers, Meter, Origins, RemoteFile, SourceChanged, SourceRefused, SourceUnavailable, gather,
+    origin_lease, validate_url,
 )
 
 RENDER_VERSION = 1
 SIZE = 256
 MAX_WINDOW_PIXELS = 2048 ** 2
-MAX_BLOCK_PIXELS = 4096 ** 2
 GDAL = dict(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_CACHEMAX=64 * 1024 * 1024)
 
 
@@ -144,12 +144,11 @@ def _read(source, remote: RemoteFile, bands: list[int], east: np.ndarray, north:
 
 
 def _sample(remote: RemoteFile, tile: ComposedTile, bands: list[int]) -> np.ma.MaskedArray:
+    check_directories(remote)
     with rasterio.Env(**GDAL):
         with _open(remote) as source:
             if source.crs is None or source.count < max(bands):
                 raise SourceRefused("Arquivo sem projeção ou sem a banda pedida")
-            if max(height * width for height, width in source.block_shapes) > MAX_BLOCK_PIXELS:
-                raise SourceRefused("Arquivo sem blocos internos")
             east, north = _centers(tile, source.crs)
             level = _level(source, east, north, bands[0])
             found = _read(source, remote, bands, east, north) if level is None else None
@@ -202,7 +201,7 @@ class Renderer:
                 files[url].append(band)
         with origin_lease(tile.files, background) as parallel:
             read: Callable = lambda item: self._file(item[0], tile, item[1], addresses[item[0]], meter)
-            found = map(read, files.items()) if parallel == 1 else self._files.map(read, files.items())
+            found = map(read, files.items()) if parallel == 1 else gather(self._files, read, files.items())
             read_bands = {(url, band): layer
                           for (url, bands), layers in zip(files.items(), found)
                           for band, layer in zip(bands, layers)}

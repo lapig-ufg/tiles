@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import ipaddress
+import math
 import re
 import socket
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Iterator, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from concurrent.futures import FIRST_EXCEPTION, Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -26,6 +27,9 @@ OTHER_CONNECTIONS = 8
 STORAGE = (".amazonaws.com", ".blob.core.windows.net", "storage.googleapis.com")
 WAIT_SECONDS = 20
 TIMEOUT = urllib3.Timeout(connect=5, read=20)
+# O prazo acima recomeça a cada recebimento: sozinho, deixaria uma origem lenta prender a vaga sem fim.
+ANSWER_SECONDS = 25
+FILE_SECONDS = 60
 MAX_URL_LENGTH = 2048
 # A autorização temporária da AWS acrescenta de um a três mil caracteres ao endereço.
 MAX_SIGNED_LENGTH = 8192
@@ -69,6 +73,30 @@ class PublicConnection(HTTPSConnection):
                 connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 return connection
         raise urllib3.exceptions.NewConnectionError(self, "Origem sem conexão") from failure
+
+
+    def getresponse(self):
+        late = threading.Event()
+        timer = threading.Timer(ANSWER_SECONDS, _interrupt, (self.sock, late))
+        timer.daemon = True
+        timer.start()
+        try:
+            response = super().getresponse()
+        finally:
+            timer.cancel()
+        # O cabeçalho interrompido no meio seria entregue como se estivesse completo.
+        if late.is_set():
+            response.close()
+            raise urllib3.exceptions.ReadTimeoutError(None, self.host, "A origem demorou demais")
+        return response
+
+
+def _interrupt(connected: socket.socket, late: threading.Event) -> None:
+    late.set()
+    try:
+        connected.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
 
 
 class PublicPool(HTTPSConnectionPool):
@@ -122,19 +150,21 @@ class Origins:
         with self._lock:
             return self._slots.setdefault(host, threading.BoundedSemaphore(connections_for(host)))
 
-    def read(self, url: str, start: int, end: int) -> Slice:
-        """Bytes de ``start`` a ``end``, inclusive; o fim do arquivo encurta a resposta."""
+    def read(self, url: str, start: int, end: int, until: float = math.inf) -> Slice:
+        """Bytes de ``start`` a ``end``, inclusive, até o instante ``until``; o fim do arquivo encurta a resposta."""
         slot = self._slot(validate_url(url, MAX_SIGNED_LENGTH))
         if not slot.acquire(timeout=WAIT_SECONDS):
             raise OriginBusy("Leituras em andamento na origem")
         try:
-            return self._read(url, start, end)
+            return self._read(url, start, end, until)
         except urllib3.exceptions.HTTPError as exc:
             raise SourceUnavailable("A origem não respondeu") from exc
         finally:
             slot.release()
 
-    def _read(self, url: str, start: int, end: int) -> Slice:
+    def _read(self, url: str, start: int, end: int, until: float) -> Slice:
+        if time.monotonic() > until:
+            raise SourceUnavailable("A origem demorou demais")
         response = self._http.request(
             "GET", url, redirect=False, preload_content=False, decode_content=False,
             headers={"Range": f"bytes={start}-{end}", "Accept-Encoding": "identity", "User-Agent": "tiles"},
@@ -154,11 +184,15 @@ class Origins:
             if first != start or last != min(end, total - 1):
                 raise SourceUnavailable("A origem enviou outro trecho")
             size = last - first + 1
-            body = response.read(size + 1)
+            body = bytearray()
+            while len(body) <= size and (part := response.read1(size + 1 - len(body))):
+                body += part
+                if time.monotonic() > until:
+                    raise SourceUnavailable("A origem demorou demais")
             if len(body) != size:
                 raise SourceUnavailable("A origem enviou um trecho incompleto")
             whole = True
-            return Slice(body, total, response.headers.get("ETag") or response.headers.get("Last-Modified") or "")
+            return Slice(bytes(body), total, response.headers.get("ETag") or response.headers.get("Last-Modified") or "")
         finally:
             if whole:
                 response.release_conn()
@@ -197,7 +231,14 @@ class Headers:
             except BaseException as exc:
                 self._forget(url, pending)
                 pending.set_exception(exc)
-        return pending.result(timeout=WAIT_SECONDS + 30)
+                raise
+        try:
+            return pending.result(timeout=FILE_SECONDS)
+        except SourceRefused:
+            # A recusa pode ser da autorização de quem leu primeiro, e cada pedido traz a sua.
+            return load()
+        except TimeoutError as exc:
+            raise SourceUnavailable("A origem demorou demais") from exc
 
     def _forget(self, url: str, pending: Future) -> None:
         with self._lock:
@@ -207,6 +248,17 @@ class Headers:
     def discard(self, url: str) -> None:
         with self._lock:
             self._found.pop(url, None)
+
+
+def gather(pool: ThreadPoolExecutor, work: Callable, items: Iterable) -> list:
+    """Resultados na ordem dos itens; na falha de um, espera os que já começaram e desiste dos demais."""
+    pending = [pool.submit(work, item) for item in items]
+    wait(pending, return_when=FIRST_EXCEPTION)
+    started = [task for task in pending if not task.cancel()]
+    wait(started)
+    for task in started:
+        task.result()
+    return [task.result() for task in pending]
 
 
 class Meter:
@@ -232,6 +284,7 @@ class RemoteFile:
                  address: str | None = None, meter: Meter | None = None) -> None:
         self.url, self._origins, self._ranges = url, origins, ranges
         self._address, self._meter = address or url, meter or Meter()
+        self._until = time.monotonic() + FILE_SECONDS
         header = headers.get(url, lambda: self._receive(0, HEADER_BYTES - 1))
         self.size, self._version = header.total, header.version
         self._parts: list[tuple[int, bytes]] = [(0, header.body)]
@@ -246,7 +299,7 @@ class RemoteFile:
         return None
 
     def _receive(self, start: int, end: int) -> Slice:
-        found = self._origins.read(self._address, start, end)
+        found = self._origins.read(self._address, start, end, self._until)
         self._meter.add(len(found.body))
         return found
 
@@ -273,7 +326,7 @@ class RemoteFile:
                 merged.append([start, start + size])
         for start, end in merged:
             self._reserve(end - start)
-        self._parts.extend(self._ranges.map(lambda part: self._load(part[0], part[1] - 1), merged))
+        self._parts.extend(gather(self._ranges, lambda part: self._load(part[0], part[1] - 1), merged))
 
     def read(self, size: int = -1) -> bytes:
         start = self._position
