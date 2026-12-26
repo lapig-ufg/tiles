@@ -1,5 +1,4 @@
 import hashlib
-import io
 import json
 import logging
 import math
@@ -8,11 +7,10 @@ from pathlib import Path
 
 import rasterio
 
-from PIL import Image
-
 from app.cache.sync_cache import SyncTileCache, InvalidTileError, validate_offline_image
 from .admission import admission
 from .catalog import tile_region
+from .encoding import JPEG_START
 from .profiles import LABELS
 from .read_pool import read_pool
 from .transport import digest
@@ -43,16 +41,9 @@ def tile_key(collection, item, profile, z, x, y):
                                profile=profile, xyz=[x, y, z], format='png')) + '.png'
 
 
-def _validate_png(data):
-    validate_offline_image(data)
-    with Image.open(io.BytesIO(data)) as image:
-        if image.format != 'PNG':
-            raise InvalidTileError('O cache BDC exige uma imagem PNG')
-
-
 def _read(cache, key):
     stored = cache.read_valid_object(key)
-    if stored is not None and not stored[0].startswith(b'\x89PNG\r\n\x1a\n'):
+    if stored is not None and not stored[0].startswith((b'\x89PNG\r\n\x1a\n', JPEG_START)):
         return None
     return stored
 
@@ -76,10 +67,11 @@ def read_shared(key):
         return None
 
 
-def render_interactive(service, collection, item, profile, z, x, y, quality=90, background='white', refresh=False):
+def render_interactive(service, collection, item, profile, z, x, y, quality=90, background='white', refresh=False,
+                       encoding='png'):
     def generate():
         return service.render(collection, item, z, x, y, profile, 'png', quality, background,
-                              _offline_lookup=False, _refresh=refresh)
+                              _offline_lookup=False, _refresh=refresh, encoding=encoding)
 
     return render_shared(tile_key(collection, item, profile, z, x, y), generate, refresh)
 
@@ -115,7 +107,7 @@ def render_shared(key, generate, refresh=False):
                 rendering = True
                 result = generate()
                 data, stats = result
-                _validate_png(data)
+                validate_offline_image(data)
                 validated = True
                 cache.set_png(key, data, DEFAULT_TTL, lease=lease)
                 stored = _read(cache, key)
@@ -169,7 +161,7 @@ def warm_tile(service, collection, item, profile, z, x, y, force=False, ttl=DEFA
                     data, stats = service.render(collection, item, z, x, y, profile, 'png',
                                                  _offline_lookup=False, _refresh=force or attempt > 0)
                     try:
-                        _validate_png(data)
+                        validate_offline_image(data)
                         break
                     except InvalidTileError as exc:
                         document = stats.get('tile_diagnostics')

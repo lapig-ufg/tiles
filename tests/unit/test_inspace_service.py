@@ -537,3 +537,26 @@ def test_refazer_de_cena(client, world):
     get(client, path, imageId=SCENE)
     response = get(client, path, headers=REFRESH, imageId=SCENE)
     assert response.headers['x-tile-refreshed'] == '1' and len(world.builds) == 2
+
+
+def test_a_peca_sai_no_formato_pedido_e_a_miniatura_continua_em_png(client, world):
+    wide = {'half_window': 9000}
+    first = get(client, **wide)
+    assert first.headers['content-type'] == 'image/png'
+    key, = world.pngs
+    with Image.open(io.BytesIO(world.pngs[key])) as thumbnail:
+        channels = [Image.effect_noise(thumbnail.size, 12) for _ in range(3)]
+        output = io.BytesIO()
+        Image.merge('RGBA', (*channels, Image.new('L', thumbnail.size, 255))).save(output, 'PNG')
+    world.pngs[key] = output.getvalue()
+    whole, compact = get(client, **wide), get(client, encoding='jpeg', **wide)
+    assert whole.headers['content-type'] == 'image/png'
+    assert compact.headers['content-type'] == 'image/jpeg'
+    assert len(compact.content) < len(whole.content)
+    assert list(world.pngs) == [key] and world.pngs[key] == output.getvalue()
+    assert world.downloads == 1
+    # A peça que passa da borda da janela tem pixels sem dado.
+    edge = client.get(f'/api/layers/landsat/{X + 2}/{Y}/{ZOOM}', params={**POINT, **PERIOD, **wide, 'encoding': 'jpeg'},
+                      headers=USER)
+    assert edge.headers['content-type'] == 'image/png'
+    assert get(client, encoding='webp').status_code == 422

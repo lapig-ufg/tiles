@@ -1,7 +1,6 @@
 """Imagem 256 x 256 composta a partir dos arquivos de uma cena de qualquer acervo público."""
 from __future__ import annotations
 
-import io
 import math
 import threading
 from collections.abc import Callable
@@ -10,13 +9,13 @@ from typing import Annotated, Literal
 
 import numpy as np
 import rasterio
-from PIL import Image
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 from rasterio.errors import RasterioError
 from rasterio.warp import transform
 from rasterio.windows import Window
 from rio_tiler.constants import WEB_MERCATOR_TMS
 
+from app.modules.bdc.encoding import Encoding, encode_tile
 from app.modules.bdc.transport import digest
 from app.modules.bdc.visualization import PALETTE, visualize
 
@@ -190,8 +189,8 @@ class Renderer:
         raise SourceUnavailable("O arquivo mudou durante a leitura")
 
     def render(self, tile: ComposedTile, background: bool = False, signed: list[str] | None = None,
-               meter: Meter | None = None) -> bytes:
-        """PNG da imagem; todo transparente quando a cena não tem dados na área."""
+               meter: Meter | None = None, encoding: Encoding = "png") -> bytes:
+        """Imagem em PNG ou JPEG; toda transparente quando a cena não tem dados na área."""
         meter = meter or Meter()
         addresses = dict(zip(tile.files, signed or tile.files))
         files: dict[str, list[int]] = {}
@@ -210,9 +209,7 @@ class Renderer:
         limits = 1 if tile.index else 3
         rgba = visualize(layers.filled(np.nan) - zero, ~np.ma.getmaskarray(layers).any(axis=0),
                          tile.min[:limits], tile.max[:limits], tile.gamma, ndvi=bool(tile.index))
-        output = io.BytesIO()
-        Image.fromarray(rgba, "RGBA").save(output, "PNG", compress_level=6)
-        return output.getvalue()
+        return encode_tile(rgba, encoding, index=bool(tile.index))
 
 
 _renderer: Renderer | None = None

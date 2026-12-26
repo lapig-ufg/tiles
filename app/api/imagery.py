@@ -33,6 +33,7 @@ from app.core.metrics import observe_cache_hit
 from app.middleware.rate_limiter import limit_imagery
 from app.core.gee_pool import gee_retry
 from app.models.vis_params import VISPARAM_PATTERN
+from app.modules.bdc.encoding import Encoding
 from app.utils.ee_compute import compute_value
 from app.utils.ee_tile_fetch import fetch_tile_with_rotation
 from app.utils.http import EarthEngineRateLimitedError
@@ -477,11 +478,13 @@ async def image_tile(
     lon: float | None = Query(None, ge=-180, le=180),
     lat: float | None = Query(None, gt=-90, lt=90),
     half_window: int | None = Query(None, ge=250, le=40_000),
+    encoding: Encoding = "png",
 ):
     if provider == "inspace":
         from app.modules.inspace.service import tile_response
         return await tile_response(request, layer=layer, x=x, y=y, z=z, lon=lon, lat=lat,
-                                   half_window=half_window, visparam=visparam, image_id=imageId)
+                                   half_window=half_window, visparam=visparam, image_id=imageId,
+                                   encoding=encoding)
     visparam, tile_key = scene_request(layer, imageId, visparam, x, y, z)
     refresh = refresh_requested(request)
 

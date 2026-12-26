@@ -621,3 +621,21 @@ def test_recusa_assinatura_de_outro_arquivo(service, archive, change):
     assert refused.status_code == 422 and refused.json()["detail"][0]["loc"]
     assert "sig=" not in refused.text
     assert not archive.requests
+
+
+def test_o_formato_pedido_nao_muda_a_chave_e_o_tipo_acompanha_a_imagem(service, archive, monkeypatch):
+    noise = np.random.default_rng(5).normal(0, 6, (256, 256, 3))
+    rgba = np.dstack([(120 + noise).astype("uint8"), np.full((256, 256), 255, "uint8")])
+    monkeypatch.setattr("app.modules.cog.tiles.visualize", lambda *args, **options: rgba)
+    first = service.ask(format="jpeg")
+    assert (first.status_code, first.headers["content-type"]) == (200, "image/jpeg")
+    assert first.headers["x-shared-cache"] == "STORED" and "x-tile-status" not in first.headers
+    requests = len(archive.requests)
+    for extra in ({}, {"stored": True}, {"format": "jpeg"}):
+        again = service.ask(**extra)
+        assert (again.content, again.headers["content-type"]) == (first.content, "image/jpeg")
+    assert len(archive.requests) == requests
+    renewed = service.ask(refresh=True)
+    assert renewed.headers["content-type"] == "image/png" and len(service.storage.metadata) == 1
+    assert service.ask(tile(index="NDVI", x=X + 1), format="jpeg").headers["content-type"] == "image/png"
+    assert service.ask(format="webp").status_code == 422

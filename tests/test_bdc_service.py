@@ -168,7 +168,7 @@ class FakeService:
     def search(self, *args):
         return {"items": [], "page": 1, "next_page": None}
 
-    def render(self, *args):
+    def render(self, *args, **kwargs):
         return encode_image(
             np.zeros((256, 256, 4), dtype="uint8"), args[6], args[7], args[8]
         ), dict(cache="HIT", ms=1, ranges=0, bytes=0, key="abc")

@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 
 import ee
+import numpy as np
 from fastapi import HTTPException
 from fastapi.responses import Response
 from PIL import Image
@@ -27,6 +28,7 @@ from app.core.config import logger
 from app.core.errors import REASON_UNAVAILABLE, tile_error_response
 from app.core.gee_admission import GoogleAdmissionError, call_gee
 from app.core.gee_pool import gee_retry
+from app.modules.bdc.encoding import Encoding, content_type, encode_tile
 from app.utils.http import EarthEngineRateLimitedError, http_get_bytes
 from app.v2.gateway import REFRESHED_HEADERS, principal, refresh_requested
 from app.visualization.validation import validate_landsat_request
@@ -71,7 +73,7 @@ def _response(data: bytes, status: str | None = None) -> Response:
     headers = {'X-Tile-Provider': 'inspace'}
     if status:
         headers.update({'X-Tile-Status': status, 'Cache-Control': 'no-store'})
-    return Response(data, media_type='image/png', headers=headers)
+    return Response(data, media_type=content_type(data), headers=headers)
 
 
 def _cache_key(layer, window, lon, lat, half_window, subject, vis) -> str:
@@ -91,9 +93,9 @@ def _thumbnail_url(layer, window, lon, lat, half_window, vis, dates, composite, 
     return call_gee(render.thumbnail_url, image, window)
 
 
-def _piece(data: bytes, window: Window, x: int, y: int, z: int) -> bytes:
+def _piece(data: bytes, window: Window, x: int, y: int, z: int, encoding: Encoding, index: bool) -> bytes:
     with Image.open(io.BytesIO(data)) as thumbnail:
-        return _encode(window.crop(thumbnail.convert('RGBA'), x, y, z))
+        return encode_tile(np.asarray(window.crop(thumbnail.convert('RGBA'), x, y, z)), encoding, index)
 
 
 def _is_empty(data: bytes, window: Window) -> bool:
@@ -275,7 +277,8 @@ async def point_request(*, layer, x, y, z, lon, lat, half_window, visparam,
 
 
 async def tile_response(request, *, layer, x, y, z, lon, lat, half_window, visparam,
-                        composite=None, period=None, year=None, month=None, image_id=None) -> Response:
+                        composite=None, period=None, year=None, month=None, image_id=None,
+                        encoding: Encoding = 'png') -> Response:
     from app.api import layers
     identity = principal(request)
     if identity is None:
@@ -297,7 +300,8 @@ async def tile_response(request, *, layer, x, y, z, lon, lat, half_window, vispa
         if data is None:
             response = _response(_transparent(), 'no_data')
         else:
-            response = _response(await run_in_threadpool(_piece, data, point.window, x, y, z))
+            response = _response(await run_in_threadpool(
+                _piece, data, point.window, x, y, z, encoding, render.is_index(layer, point.vis)))
         if refreshed:
             response.headers.update(REFRESHED_HEADERS)
         return response

@@ -18,6 +18,7 @@ from PIL import Image
 from pydantic import Field, model_validator
 
 from app.core.config import logger
+from app.modules.bdc.encoding import Encoding, content_type
 from app.modules.bdc.http import BdcRoute
 from app.modules.bdc.offline_tiles import read_shared, render_shared
 from app.modules.bdc.selection_jobs import OriginBusy
@@ -34,6 +35,8 @@ WAIT_SECONDS = 15
 class TileRequest(ComposedTile):
     background: bool = False
     stored: Literal[True] | None = None
+    # Só vale para a imagem que ainda será gerada: a guardada é servida no formato em que está.
+    format: Encoding = "png"
     # Os mesmos arquivos com autorização de leitura. Ela muda a cada pedido, e a imagem não.
     signed: Annotated[list[str], Field(min_length=3, max_length=3)] | None = Field(None, repr=False)
 
@@ -89,13 +92,13 @@ router = APIRouter(route_class=SignedRoute, dependencies=[Depends(require_servic
 
 def _transparent(data: bytes) -> bool:
     with Image.open(io.BytesIO(data)) as image:
-        return image.getchannel("A").getbbox() is None
+        return "A" in image.getbands() and image.getchannel("A").getbbox() is None
 
 
-def _generate(tile: ComposedTile, background: bool, signed: list[str] | None, meter: Meter):
+def _generate(tile: ComposedTile, body: TileRequest, meter: Meter):
     started = time.monotonic()
-    with admission.enter(background):
-        data = renderer().render(tile, background, signed, meter)
+    with admission.enter(body.background):
+        data = renderer().render(tile, body.background, body.signed, meter, body.format)
     return data, {"cache": "MISS", "ms": (time.monotonic() - started) * 1000}
 
 
@@ -116,8 +119,7 @@ def tile(body: TileRequest, request: Request) -> Response:
         return Response(status_code=204)
     else:
         try:
-            data, stats = render_shared(key, lambda: _generate(wanted, body.background, body.signed, meter),
-                                        refresh)
+            data, stats = render_shared(key, lambda: _generate(wanted, body, meter), refresh)
         except (OriginBusy, ServicePaused) as exc:
             raise failed(503, "Origem ocupada. Aguarde as leituras em andamento.", **{"Retry-After": "2"}) from exc
         except SourceRefused as exc:
@@ -131,7 +133,7 @@ def tile(body: TileRequest, request: Request) -> Response:
             trace = re.sub(r"\?\S+", "?…", "".join(traceback.format_exception(exc)))
             logger.error("Composição de acervo externo falhou: {}", trace)
             raise failed(500, "Não foi possível compor a imagem.") from exc
-    return Response(data, media_type="image/png", headers={
+    return Response(data, media_type=content_type(data), headers={
         "ETag": f'"{key}"',
         "X-Cache": stats["cache"],
         "X-Shared-Cache": stats.get("shared_cache", "HIT"),

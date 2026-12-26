@@ -13,6 +13,7 @@ from app.v2.gateway import REFRESHED_HEADERS, refresh_requested
 
 from .admission import admission
 from .collection_policy import supports_criterion
+from .encoding import Encoding, content_type
 from .http import BdcRoute
 from .selection_jobs import OriginBusy
 from .service import BdcService
@@ -150,6 +151,7 @@ def create_router(service=None):
         quality: int = Query(90, ge=50, le=100),
         background: Literal["white", "black"] = "white",
         cached: Literal["only"] | None = None,
+        encoding: Encoding = "png",
     ):
         if cached:
             def stored():
@@ -166,13 +168,13 @@ def create_router(service=None):
             data, stats = run(
                 lambda: renderer.render(
                     collection, item, z, x, y, profile, format_, quality, background,
-                    _refresh=True,
+                    _refresh=True, encoding=encoding,
                 )
             )
         else:
             data, stats = run(
                 lambda: service.render(
-                    collection, item, z, x, y, profile, format_, quality, background
+                    collection, item, z, x, y, profile, format_, quality, background, encoding=encoding
                 ),
                 lookup=lambda: service.read_cached_tile(
                     collection, item, z, x, y, profile, format_, quality, background
@@ -180,7 +182,7 @@ def create_router(service=None):
             )
         return Response(
             data,
-            media_type="image/" + format_,
+            media_type=content_type(data),
             headers={
                 "Cache-Control": "private, max-age=3600",
                 "ETag": '"' + stats["key"] + '"',

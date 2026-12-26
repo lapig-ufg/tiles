@@ -17,7 +17,7 @@ from app.modules.bdc.transport import ServicePaused
 def test_tile_failure_classification(tmp_path, monkeypatch, error, status, retry_after):
     service = BdcService(tmp_path)
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise error
 
     monkeypatch.setattr(offline_tiles, 'read_tile', lambda *args: None)
@@ -60,7 +60,7 @@ def test_warm_tile_bypasses_local_generation_admission_but_misses_do_not(tmp_pat
     service = BdcService(tmp_path)
     data = b'validated-warm-png'
     monkeypatch.setattr(offline_tiles, 'read_tile', lambda collection, item, *args: (data, 2000000000) if item == 'warm' else None)
-    monkeypatch.setattr(service, 'render', lambda *args: pytest.fail('Nenhuma geração deve começar sem admissão'))
+    monkeypatch.setattr(service, 'render', lambda *args, **kwargs: pytest.fail('Nenhuma geração deve começar sem admissão'))
     app = FastAPI()
     app.include_router(create_router(service), prefix='/api/bdc')
     client = TestClient(app)
@@ -85,7 +85,7 @@ def test_warm_tile_is_served_with_both_router_render_slots_occupied(tmp_path, mo
     entered, release = Barrier(3), Event()
     monkeypatch.setattr(offline_tiles, 'read_tile', lambda collection, item, *args: (b'warm', 2000000000) if item == 'warm' else None)
 
-    def render(*args):
+    def render(*args, **kwargs):
         entered.wait(timeout=3)
         assert release.wait(3)
         return b'generated', dict(key='generated', cache='MISS', ms=1, ranges=1, bytes=1)

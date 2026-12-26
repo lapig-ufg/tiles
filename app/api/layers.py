@@ -47,6 +47,7 @@ from app.core.errors import generate_error_image, tile_error_response
 from app.core.tile_response import tile_png_response
 from app.core.metrics import observe_cache_hit
 from app.middleware.rate_limiter import limit_sentinel, limit_landsat
+from app.modules.bdc.encoding import Encoding
 from app.services.tile import tile2goehashBBOX
 from app.visualization.landsat_image import build_landsat_image
 from app.utils.capabilities import get_capabilities_provider
@@ -640,12 +641,13 @@ async def s2_harmonized(x: int, y: int, z: int,
                         provider: Literal["stac", "inspace"] | None = None, campaign_id: str | None = None,
                         lon: float | None = Query(None, ge=-180, le=180),
                         lat: float | None = Query(None, gt=-90, lt=90),
-                        half_window: int | None = Query(None, ge=250, le=40_000)):
+                        half_window: int | None = Query(None, ge=250, le=40_000),
+                        encoding: Encoding = "png"):
     if provider == "inspace":
         from app.modules.inspace.service import tile_response
         return await tile_response(request, layer="s2_harmonized", x=x, y=y, z=z, lon=lon, lat=lat,
                                    half_window=half_window, period=period, year=year, month=month,
-                                   visparam=visparam)
+                                   visparam=visparam, encoding=encoding)
     if provider == "stac":
         from app.modules.stac.access import tile_response
         return await tile_response(request, campaign_id, layer='s2_harmonized', x=x, y=y, z=z,
@@ -675,12 +677,13 @@ async def landsat(x: int, y: int, z: int,
                   provider: Literal["stac", "inspace"] | None = None, campaign_id: str | None = None,
                   lon: float | None = Query(None, ge=-180, le=180),
                   lat: float | None = Query(None, gt=-90, lt=90),
-                  half_window: int | None = Query(None, ge=250, le=40_000)):
+                  half_window: int | None = Query(None, ge=250, le=40_000),
+                  encoding: Encoding = "png"):
     if provider == "inspace":
         from app.modules.inspace.service import tile_response
         return await tile_response(request, layer="landsat", x=x, y=y, z=z, lon=lon, lat=lat,
                                    half_window=half_window, period=period, year=year, month=month,
-                                   visparam=visparam, composite=compositeMode)
+                                   visparam=visparam, composite=compositeMode, encoding=encoding)
     compositeMode, err = landsat_composite(year, visparam, compositeMode)
     if provider == "stac" and compositeMode != "MEDIAN":
         from app.modules.stac.access import tile_response

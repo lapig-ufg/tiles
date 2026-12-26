@@ -18,6 +18,7 @@ from rio_tiler.io import Reader
 
 from .catalog import STAC, parse_acquisition_datetime, tile_region
 from .collection_policy import is_cbers, supports_criterion
+from .encoding import encode_tile
 from .native_grid import sample_centers
 from .profiles import collection_summary, profiles
 from .raster_index import load_index
@@ -245,6 +246,7 @@ class BdcService:
         *,
         _offline_lookup=True,
         _refresh=False,
+        encoding="png",
     ):
         if _offline_lookup:
             cached = None if _refresh else self.read_cached_tile(
@@ -253,7 +255,8 @@ class BdcService:
                 return cached
             if format_ == 'png':
                 from .offline_tiles import render_interactive
-                return render_interactive(self, collection_id, item_id, profile_id, z, x, y, quality, background, refresh=_refresh)
+                return render_interactive(self, collection_id, item_id, profile_id, z, x, y, quality, background, refresh=_refresh,
+                                          encoding=encoding)
         else:
             validate_render_request(collection_id, item_id, profile_id, x, y, z, format_, quality, background)
         detail = self.detail(collection_id, item_id)
@@ -263,6 +266,7 @@ class BdcService:
         item = detail["item"]
         from .absences import remember_absence
         from .offline_tiles import renderer_revision, tile_key
+        compact = format_ == "png" and encoding != "png"
         key = digest(
             dict(
                 version=1,
@@ -274,6 +278,7 @@ class BdcService:
                 quality=quality if format_ == "jpeg" else None,
                 background=background if format_ == "jpeg" else None,
                 gdal=rasterio.__gdal_version__,
+                **(dict(encoding=encoding) if compact else {}),
             )
         )
         path = self.root / "tiles" / f"{key}.{format_}"
@@ -304,7 +309,8 @@ class BdcService:
             with self.remote() as remote:
                 raw_diagnostics = {}
                 rgba = self.render_pixels(remote, item, profile, x, y, z, raw_diagnostics)
-                data = encode_image(rgba, format_, quality, background)
+                data = (encode_tile(rgba, encoding, index=profile["ndvi"]) if compact
+                        else encode_image(rgba, format_, quality, background))
                 document = make_diagnostics(raw_diagnostics, context, revision, data)
                 persist = True
                 try:

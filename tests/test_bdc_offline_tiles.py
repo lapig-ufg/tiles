@@ -56,7 +56,7 @@ def state(tmp_path, monkeypatch):
     service = BdcService(tmp_path / 'bdc')
     calls = []
     monkeypatch.setattr(service, 'detail', lambda *args: calls.append('detail') or {
-        'item': {'id': 'scene'}, 'profiles': [{'id': 'rgb'}]})
+        'item': {'id': 'scene'}, 'profiles': [{'id': 'rgb', 'ndvi': False}]})
     @contextmanager
     def remote():
         calls.append('remote')
@@ -438,3 +438,67 @@ def test_cada_refazer_volta_a_origem_com_uma_marca_nova(state, api, monkeypatch)
     for _ in range(2):
         assert api.get(TILE_URL, headers=SERVICE_REFRESH).headers['X-Tile-Refreshed'] == '1'
     assert len(set(tokens)) == 2 and state.service.retry_token is None
+
+
+def textured(state):
+    rows, columns = np.indices((256, 256))
+    state.pixels[..., 0] = 100 + 40 * np.sin(rows / 20)
+    state.pixels[..., 1] = 110 + 40 * np.cos(columns / 20)
+    state.pixels[..., :3] += np.random.default_rng(3).integers(0, 12, (256, 256, 3), dtype=np.uint8)
+
+
+def served(service, encoding='png', headers=None):
+    from app.modules.bdc.router import create_router
+    app = FastAPI()
+
+    @app.middleware('http')
+    async def identity(request, call_next):
+        request.scope.setdefault('state', {})['principal'] = SimpleNamespace(subject='api', service=True)
+        return await call_next(request)
+
+    app.include_router(create_router(service), prefix='/api/bdc')
+    query = '' if encoding == 'png' else '&encoding=' + encoding
+    with TestClient(app) as client:
+        return client.get('/api/bdc/tiles/landsat-2/scene/6/0/0.png?profile=rgb' + query, headers=headers)
+
+
+def test_jpeg_fica_na_mesma_chave_e_e_servido_com_o_tipo_real(state):
+    textured(state)
+    first = served(state.service, 'jpeg')
+    assert first.status_code == 200 and first.headers['content-type'] == 'image/jpeg'
+    assert first.headers['x-shared-cache'] == 'STORED'
+    key, = state.storage.metadata
+    assert key.endswith(state.offline_tiles.tile_key('landsat-2', 'scene', 'rgb', 6, 0, 0))
+    generated = state.calls.count('remote')
+    for encoding in ('jpeg', 'png'):
+        again = served(state.service, encoding)
+        assert again.headers['x-cache'] == 'HIT' and again.content == first.content
+        assert again.headers['content-type'] == 'image/jpeg'
+    assert state.calls.count('remote') == generated
+    assert warm(state)['status'] == 'already_cached'
+
+
+def test_png_guardado_continua_valendo_quando_o_formato_passa_a_jpeg(state):
+    textured(state)
+    first = served(state.service)
+    generated = state.calls.count('remote')
+    again = served(state.service, 'jpeg')
+    assert first.headers['content-type'] == again.headers['content-type'] == 'image/png'
+    assert again.content == first.content
+    assert state.calls.count('remote') == generated and state.storage.uploads == 1
+
+
+@pytest.mark.parametrize('before,after', [('png', 'jpeg'), ('jpeg', 'png')])
+def test_refazer_troca_o_formato_sem_criar_outra_entrada(state, before, after):
+    textured(state)
+    served(state.service, before)
+    redone = served(state.service, after, headers={'X-Tile-Refresh': '1'})
+    assert redone.headers['x-tile-refreshed'] == '1'
+    assert redone.headers['content-type'] == 'image/' + after
+    assert len(state.storage.metadata) == 1
+    assert served(state.service, before).content == redone.content
+
+
+def test_formato_desconhecido_e_recusado_na_rota(state):
+    assert served(state.service, 'webp').status_code == 422
+    assert not state.calls

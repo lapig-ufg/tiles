@@ -148,6 +148,11 @@ def _contrast(shown, clean, vis, region, half_window, native_scale):
     return stretched.visualize(bands=bands, min=0, max=1, **({'gamma': gamma} if gamma else {}))
 
 
+def is_index(layer, vis) -> bool:
+    colors = vis if layer == 'landsat' else vis['visparam']
+    return bool(colors.get('index') or colors.get('palette'))
+
+
 def render(layer, region, point, half_window, vis, *, dates=None, composite='MEDIAN', image_id=None):
     """Imagem RGB pronta para a miniatura, de um período ou de uma cena, em torno de ``point``."""
     if layer == 'landsat':
@@ -158,7 +163,7 @@ def render(layer, region, point, half_window, vis, *, dates=None, composite='MED
         colors = vis['visparam']
         shown, clean = (_sentinel_scene(image_id, vis) if image_id
                         else _sentinel_period(region, point, dates, vis))
-    if colors.get('index') or colors.get('palette'):
+    if is_index(layer, vis):
         # A cor de um índice representa valor: contraste próprio de cada imagem mudaria o significado.
         image, options = resolve_visualization(shown, colors)
         count = 1 if options.get('palette') else len(options['bands'])
