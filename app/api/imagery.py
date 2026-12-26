@@ -7,7 +7,6 @@ Endpoints de catálogo e preview por imagem individual.
 from __future__ import annotations
 
 import asyncio
-import io
 import math
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -16,7 +15,7 @@ from typing import Any, Dict, Literal, Optional
 
 import ee
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse
 
 from app.cache.cache import (
     aget_meta as get_meta,
@@ -27,6 +26,7 @@ from app.cache.cache import (
 )
 from app.core.config import logger, settings
 from app.core.errors import tile_error_response
+from app.core.tile_response import tile_png_response
 from app.core.gee_admission import GoogleAdmissionError
 from app.core.metrics import observe_cache_hit
 from app.middleware.rate_limiter import limit_imagery
@@ -427,11 +427,7 @@ async def image_tile(
     png_bytes = await get_png(tile_key)
     if png_bytes:
         observe_cache_hit(layer="imagery", type_="png_hit")
-        return StreamingResponse(
-            io.BytesIO(png_bytes),
-            media_type="image/png",
-            headers={"X-Cache": "HIT", "X-Image-Id": imageId},
-        )
+        return tile_png_response(png_bytes, headers={"X-Cache": "HIT", "X-Image-Id": imageId})
 
     observe_cache_hit(layer="imagery", type_="png_miss")
 
@@ -441,11 +437,7 @@ async def image_tile(
             png_bytes = await get_png(tile_key)
             if png_bytes:
                 observe_cache_hit(layer="imagery", type_="png_hit")
-                return StreamingResponse(
-                    io.BytesIO(png_bytes),
-                    media_type="image/png",
-                    headers={"X-Cache": "HIT", "X-Image-Id": imageId},
-                )
+                return tile_png_response(png_bytes, headers={"X-Cache": "HIT", "X-Image-Id": imageId})
 
         # 3 ▸ URL EE: meta cache + TTL
         meta_key = _tile_meta_key(layer, imageId, visparam)
@@ -501,11 +493,7 @@ async def image_tile(
                 layer="imagery",
             )
             await set_png(tile_key, png_bytes, background=True)
-            return StreamingResponse(
-                io.BytesIO(png_bytes),
-                media_type="image/png",
-                headers={"X-Cache": "MISS", "X-Image-Id": imageId},
-            )
+            return tile_png_response(png_bytes, headers={"X-Cache": "MISS", "X-Image-Id": imageId})
         except EarthEngineRateLimitedError as exc:
             logger.warning(
                 f"tile_imagery_429_persistent layer={layer} imageId={imageId} "

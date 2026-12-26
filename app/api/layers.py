@@ -22,7 +22,7 @@ from typing import Dict, Any, Literal
 import ee
 from fastapi import APIRouter, HTTPException, Request
 from app.modules.stac.regional import GridSelection, InspectionHint
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import Response
 from PIL import Image
 
 from app.cache.cache import (
@@ -39,6 +39,7 @@ from app.core.circuit_breaker import get_ee_circuit_breaker
 from app.core.config import logger, settings
 from app.core.gee_admission import GoogleAdmissionError, call_gee
 from app.core.errors import generate_error_image, tile_error_response
+from app.core.tile_response import tile_png_response
 from app.core.metrics import observe_cache_hit
 from app.middleware.rate_limiter import limit_sentinel, limit_landsat
 from app.services.tile import tile2goehashBBOX
@@ -454,7 +455,7 @@ async def _serve_tile(layer: str,
     png_bytes, absence = await cached_tile()
     if png_bytes:
         observe_cache_hit(layer=layer, type_="png_hit")
-        return StreamingResponse(io.BytesIO(png_bytes), media_type="image/png")
+        return tile_png_response(png_bytes)
 
     if absence:
         return _absence_response()
@@ -466,7 +467,7 @@ async def _serve_tile(layer: str,
         png_bytes, absence = await cached_tile()
         if png_bytes:
             observe_cache_hit(layer=layer, type_="png_hit")
-            return StreamingResponse(io.BytesIO(png_bytes), media_type="image/png")
+            return tile_png_response(png_bytes)
         if absence:
             return _absence_response()
         if not should_generate:
@@ -550,7 +551,7 @@ async def _serve_tile(layer: str,
             tile_ttl = PNG_TTL_HISTORICAL if year < datetime.utcnow().year else PNG_TTL
             await set_png(file_cache, png_bytes, ttl=tile_ttl, background=False)
             logger.info(f"Tile cache persistence finished: {file_cache} (ttl={tile_ttl}s)")
-            return StreamingResponse(io.BytesIO(png_bytes), media_type="image/png")
+            return tile_png_response(png_bytes)
         except EarthEngineRateLimitedError as exc:
             logger.warning(
                 f"tile_google_rate_limited layer={layer} action=return_503"
