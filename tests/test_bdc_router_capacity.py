@@ -106,3 +106,25 @@ def test_warm_tile_is_served_with_both_router_render_slots_occupied(tmp_path, mo
         finally:
             release.set()
             assert all(future.result(timeout=3).status_code == 200 for future in pending)
+
+
+def test_cached_only_returns_the_stored_tile_or_nothing_without_generating(tmp_path, monkeypatch):
+    from app.modules.bdc.admission import admission
+    service = BdcService(tmp_path)
+    monkeypatch.setattr(offline_tiles, 'read_tile', lambda collection, item, *args: (b'warm', 2000000000) if item == 'warm' else None)
+    monkeypatch.setattr(service, 'render', lambda *args, **kwargs: pytest.fail('Nenhuma imagem deve ser gerada'))
+    app = FastAPI()
+    app.include_router(create_router(service), prefix='/api/bdc')
+    client = TestClient(app)
+    path = '/api/bdc/tiles/c/{}/14/5943/8963.{}?profile={}&cached={}'
+    with admission(tmp_path), admission(tmp_path):
+        hit = client.get(path.format('warm', 'png', 'rgb', 'only'))
+        miss = client.get(path.format('cold', 'png', 'rgb', 'only'))
+        refresh = client.get(path.format('cold', 'png', 'rgb', 'only'), headers={'X-Tile-Refresh': '1'})
+    assert hit.status_code == 200 and hit.content == b'warm'
+    assert hit.headers['cache-control'] == 'private, max-age=3600'
+    for absent in (miss, refresh):
+        assert absent.status_code == 204 and absent.content == b''
+        assert absent.headers['cache-control'] == 'no-store'
+    assert client.get(path.format('warm', 'png', '../x', 'only')).status_code == 422
+    assert client.get(path.format('warm', 'png', 'rgb', 'talvez')).status_code == 422

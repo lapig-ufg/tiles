@@ -149,9 +149,19 @@ def create_router(service=None):
         request: Request,
         quality: int = Query(90, ge=50, le=100),
         background: Literal["white", "black"] = "white",
+        cached: Literal["only"] | None = None,
     ):
+        if cached:
+            def stored():
+                return service.read_cached_tile(
+                    collection, item, z, x, y, profile, format_, quality, background
+                ) or (None, None)
+
+            data, stats = run(None, lookup=stored)
+            if data is None:
+                return Response(status_code=204, headers={"Cache-Control": "no-store"})
         # Só o PNG tem entrada compartilhada a sobrescrever.
-        if format_ == "png" and refresh_requested(request):
+        elif format_ == "png" and refresh_requested(request):
             renderer = service.refreshing(uuid4().hex)
             data, stats = run(
                 lambda: renderer.render(
