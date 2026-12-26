@@ -23,8 +23,6 @@ type config struct {
 	cacheBytes   int64
 	maxTileBytes int64
 	lookup       time.Duration
-	catalogEvery time.Duration
-	origins      []string
 }
 
 // Camadas cujas chaves de cache este serviço sabe montar.
@@ -73,16 +71,6 @@ func duration(name string, fallback time.Duration) (time.Duration, error) {
 	return d, nil
 }
 
-// v1Public lê a mesma variável da API. Este serviço responde antes do login dela: com as rotas
-// antigas fechadas, servir do cache as reabriria. Valor que não seja um "sim" claro fecha.
-func v1Public() bool {
-	switch strings.ToLower(strings.TrimSpace(env("TILES_V1_PUBLIC", "true"))) {
-	case "true", "1", "yes", "on":
-		return true
-	}
-	return false
-}
-
 func splitList(value string) []string {
 	var out []string
 	for item := range strings.SplitSeq(value, ",") {
@@ -97,22 +85,21 @@ func loadConfig() (config, error) {
 	c := config{
 		addr:      env("EDGE_ADDR", ":8080"),
 		adminAddr: env("EDGE_ADMIN_ADDR", ":9090"),
-		layers:    splitList(os.Getenv("EDGE_PUBLIC_LAYERS")),
+		layers:    knownLayers,
 		redisURL:  env("REDIS_URL", "redis://tile-valkey:6379"),
 		s3Bucket:  env("S3_BUCKET", "cache"),
-		origins:   splitList(os.Getenv("ALLOW_ORIGINS")),
+	}
+	if value, ok := os.LookupEnv("EDGE_LAYERS"); ok {
+		c.layers = splitList(value)
 	}
 	for _, layer := range c.layers {
 		if !slices.Contains(knownLayers, layer) {
-			return c, fmt.Errorf("EDGE_PUBLIC_LAYERS: camada desconhecida %q (aceitas: %s)",
+			return c, fmt.Errorf("EDGE_LAYERS: camada desconhecida %q (aceitas: %s)",
 				layer, strings.Join(knownLayers, ", "))
 		}
 	}
-	if !v1Public() {
-		c.layers = nil
-	}
 	var err error
-	if c.upstream, err = httpURL("EDGE_UPSTREAM", "http://tile:8080"); err != nil {
+	if c.upstream, err = httpURL("EDGE_UPSTREAM", "http://tvi-api:3000"); err != nil {
 		return c, err
 	}
 	if c.s3Endpoint, err = httpURL("S3_ENDPOINT", "http://s3-tiles:8333"); err != nil {
@@ -125,7 +112,7 @@ func loadConfig() (config, error) {
 		return c, err
 	}
 	if len(c.layers) > 0 && (c.s3AccessKey == "" || c.s3SecretKey == "") {
-		return c, fmt.Errorf("S3_ACCESS_KEY e S3_SECRET_KEY (ou *_FILE) são obrigatórias com EDGE_PUBLIC_LAYERS")
+		return c, fmt.Errorf("S3_ACCESS_KEY e S3_SECRET_KEY (ou *_FILE) são obrigatórias com EDGE_LAYERS")
 	}
 	if c.cacheBytes, err = positive("EDGE_CACHE_BYTES", 256<<20); err != nil {
 		return c, err
@@ -133,9 +120,6 @@ func loadConfig() (config, error) {
 	if c.maxTileBytes, err = positive("CACHE_MAX_TILE_BYTES", 8<<20); err != nil {
 		return c, err
 	}
-	if c.lookup, err = duration("EDGE_LOOKUP_TIMEOUT", 3*time.Second); err != nil {
-		return c, err
-	}
-	c.catalogEvery, err = duration("EDGE_CATALOG_INTERVAL", time.Minute)
+	c.lookup, err = duration("EDGE_LOOKUP_TIMEOUT", 3*time.Second)
 	return c, err
 }

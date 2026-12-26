@@ -1,0 +1,218 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	// Retirar o acesso de alguém ou desativar uma fonte leva até este tempo para valer aqui.
+	grantTTL     = 5 * time.Second
+	grantRetry   = time.Second
+	grantTimeout = 3 * time.Second
+	maxGrants    = 10000
+)
+
+// errRefused: a API não liberou a fonte para este serviço. A resposta ao cliente é dela.
+var errRefused = errors.New("fonte não liberada pela API")
+
+var errFull = errors.New("permissões demais na memória")
+
+// grant é o que a API do TVI libera a uma pessoa em uma fonte de imagem.
+type grant struct {
+	Layer           string   `json:"layer"`
+	VisParams       []string `json:"visParams"`
+	DefaultVisParam string   `json:"defaultVisParam"`
+	Years           struct {
+		Start int `json:"start"`
+		End   int `json:"end"`
+	} `json:"years"`
+	Periods         []string `json:"periods"`
+	Person          string   `json:"person"`
+	ImagesPerMinute int      `json:"imagesPerMinute"`
+
+	headers http.Header
+}
+
+type grantEntry struct {
+	done  chan struct{}
+	until time.Time
+	grant *grant
+	err   error
+}
+
+// grants pergunta à API quem pode ver o quê e lembra a resposta por instantes. Um ponto pede
+// centenas de imagens de uma vez: todas esperam a mesma pergunta.
+type grants struct {
+	client   *http.Client
+	upstream *url.URL
+	now      func() time.Time
+
+	mu      sync.Mutex
+	entries map[[sha256.Size]byte]*grantEntry
+	swept   time.Time
+}
+
+func newGrants(upstream *url.URL, transport http.RoundTripper) *grants {
+	return &grants{
+		upstream: upstream, now: time.Now, entries: map[[sha256.Size]byte]*grantEntry{},
+		client: &http.Client{
+			Transport: transport, Timeout: grantTimeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
+}
+
+func (g *grants) get(ctx context.Context, r *http.Request, source string) (*grant, error) {
+	// O token entra só como resumo: não fica guardado na memória.
+	id := sha256.Sum256([]byte(strings.Join([]string{r.Header.Get("Authorization"), r.Header.Get("Origin"), r.Host, source}, "\x00")))
+	now := g.now()
+	g.mu.Lock()
+	entry := g.entries[id]
+	if entry == nil || !entry.until.After(now) {
+		if entry == nil && !g.hasRoom(now) {
+			g.mu.Unlock()
+			return nil, errFull
+		}
+		entry = &grantEntry{done: make(chan struct{}), until: now.Add(grantTTL)}
+		g.entries[id] = entry
+		// Sem o contexto do cliente: a desistência de quem perguntou não pode falhar os que esperam.
+		go g.ask(entry, g.request(r, source))
+	}
+	g.mu.Unlock()
+	select {
+	case <-entry.done:
+		return entry.grant, entry.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// hasRoom descarta o que venceu, no máximo uma vez por segundo. Cheio, quem já tem permissão a
+// mantém e os demais seguem para a API: tokens inventados não derrubam o acesso de ninguém.
+func (g *grants) hasRoom(now time.Time) bool {
+	if len(g.entries) < maxGrants {
+		return true
+	}
+	if now.Sub(g.swept) < time.Second {
+		return false
+	}
+	g.swept = now
+	for id, entry := range g.entries {
+		if !entry.until.After(now) {
+			delete(g.entries, id)
+		}
+	}
+	return len(g.entries) < maxGrants
+}
+
+func (g *grants) request(r *http.Request, source string) *http.Request {
+	address := *g.upstream
+	address.Path = strings.TrimSuffix(address.Path, "/") + source + "/tile-grant"
+	request := &http.Request{
+		Method: http.MethodGet, URL: &address, Host: r.Host,
+		Header: http.Header{"Accept": {"application/json"}},
+	}
+	for _, name := range append([]string{"Authorization", "Origin", "User-Agent"}, forwarded...) {
+		if values := r.Header.Values(name); len(values) > 0 {
+			request.Header[http.CanonicalHeaderKey(name)] = values
+		}
+	}
+	return request
+}
+
+func (g *grants) ask(entry *grantEntry, request *http.Request) {
+	entry.grant, entry.err = g.read(request)
+	if entry.err != nil && !errors.Is(entry.err, errRefused) {
+		g.mu.Lock()
+		entry.until = g.now().Add(grantRetry)
+		g.mu.Unlock()
+	}
+	close(entry.done)
+}
+
+func (g *grants) read(request *http.Request) (*grant, error) {
+	response, err := g.client.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("permissão: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode >= 400 && response.StatusCode < 500 && response.StatusCode != http.StatusTooManyRequests {
+		return nil, errRefused
+	}
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("permissão: status %d", response.StatusCode)
+	}
+	given := &grant{headers: inherited(response.Header)}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(given); err != nil {
+		return nil, fmt.Errorf("permissão: %w", err)
+	}
+	if given.Layer == "" || given.Person == "" || given.ImagesPerMinute <= 0 {
+		return nil, errors.New("permissão: resposta incompleta")
+	}
+	return given, nil
+}
+
+// inherited separa os cabeçalhos de CORS e de segurança que a API põe em toda resposta, para que
+// a imagem servida daqui saia com os mesmos.
+func inherited(h http.Header) http.Header {
+	out := http.Header{}
+	for name, values := range h {
+		switch {
+		case strings.HasPrefix(name, "Access-Control-"), strings.HasPrefix(name, "Cross-Origin-"),
+			name == "Content-Security-Policy", name == "Origin-Agent-Cluster", name == "Referrer-Policy",
+			name == "Strict-Transport-Security", strings.HasPrefix(name, "X-Content-Type"),
+			name == "X-Dns-Prefetch-Control", name == "X-Download-Options", name == "X-Frame-Options",
+			name == "X-Permitted-Cross-Domain-Policies", name == "X-Xss-Protection":
+			out[name] = values
+		}
+	}
+	return out
+}
+
+type window struct {
+	until time.Time
+	count int
+}
+
+// limiter repete o limite de imagens por pessoa da API, que não vê os pedidos atendidos aqui.
+type limiter struct {
+	mu     sync.Mutex
+	people map[string]*window
+	now    func() time.Time
+}
+
+func newLimiter() *limiter { return &limiter{people: map[string]*window{}, now: time.Now} }
+
+// wait devolve quanto falta para a pessoa voltar a pedir; zero libera o pedido.
+func (l *limiter) wait(person string, perMinute int) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	w := l.people[person]
+	if w == nil || !w.until.After(now) {
+		if len(l.people) >= maxGrants {
+			for name, old := range l.people {
+				if !old.until.After(now) {
+					delete(l.people, name)
+				}
+			}
+		}
+		w = &window{until: now.Add(time.Minute)}
+		l.people[person] = w
+	}
+	if w.count >= perMinute {
+		return w.until.Sub(now)
+	}
+	w.count++
+	return 0
+}

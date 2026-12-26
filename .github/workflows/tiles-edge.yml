@@ -6,11 +6,8 @@ on:
     branches: [main]
     paths: &paths
       - 'tiles-edge/**'
-      - 'main.py'
       - 'app/cache/keys.py'
       - 'app/services/tile.py'
-      - 'app/core/tile_response.py'
-      - 'app/utils/cors.py'
       - 'scripts/tiles_edge_contract.py'
       - '.github/workflows/tiles-edge.yml'
   pull_request:
@@ -38,7 +35,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-      - name: Contrato com a API
+      - name: Contrato com a API de tiles
         run: |
           pip install -q -r requirements.txt
           python scripts/tiles_edge_contract.py

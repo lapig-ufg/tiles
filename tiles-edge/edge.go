@@ -2,14 +2,14 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
-	"fmt"
+	"io"
 	"log/slog"
+	"maps"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httputil"
-	"regexp"
 	"slices"
 	"strconv"
 	"sync"
@@ -18,21 +18,21 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-// Valores que a API também usa. testdata/contract.json, gerado a partir do código Python,
-// quebra os testes dos dois lados se um deles mudar sozinho.
+// Os mesmos da imagem que a API do TVI devolve.
 const (
-	tileCacheControl = "public, max-age=2592000, immutable"
-	exposedHeaders   = "X-Response-Time, X-Cache-Status, Retry-After, X-Error-Reason, X-Cache, X-Render-Ms, X-Range-Requests, X-Origin-Bytes"
-	originPattern    = `^https:\/\/(?:\w+\.)?lapig\.iesa\.ufg\.br$|^https:\/\/lapig-ufg\.github\.io$`
+	tileCacheControl = "private, max-age=3600"
+	tileVary         = "Origin, Authorization"
 )
 
-var allowedOrigin = regexp.MustCompile(originPattern)
+// forwarded são os cabeçalhos com que o proxy da frente identifica o cliente. A API precisa
+// recebê-los como chegaram: contar este serviço como mais um proxy trocaria o endereço da pessoa.
+var forwarded = []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip"}
 
 type edge struct {
 	layers  []string
-	origins []string
 	lookup  time.Duration
-	catalog *catalog
+	grants  *grants
+	limiter *limiter
 	store   *store
 	proxy   http.Handler
 	metrics *metrics
@@ -41,70 +41,68 @@ type edge struct {
 
 func (e *edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
-	// O caminho é validado antes: o rótulo das métricas nunca recebe texto do cliente.
-	t, ok := parseTile(r)
-	if !ok || !slices.Contains(e.layers, t.layer) || !e.catalog.allows(t) {
-		e.metrics.requests.WithLabelValues("other", "bypass").Inc()
-		e.proxy.ServeHTTP(w, r)
+	t, source, ok := parseTile(r)
+	if !ok || len(e.layers) == 0 {
+		e.pass(w, r, "other", "bypass")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), e.lookup)
+	defer cancel()
+	given, err := e.grants.get(ctx, r, source)
+	if err != nil {
+		if !errors.Is(err, errRefused) && r.Context().Err() == nil {
+			e.log.warn("permissão não consultada; requisição repassada à API", err)
+		}
+		e.pass(w, r, "other", "no_grant")
+		return
+	}
+	// A camada é conferida antes: o rótulo das métricas nunca recebe texto do cliente.
+	t, ok = t.allowed(given)
+	if !ok || !slices.Contains(e.layers, t.layer) {
+		e.pass(w, r, "other", "bypass")
+		return
+	}
+	h := w.Header()
+	if wait := e.limiter.wait(given.Person, given.ImagesPerMinute); wait > 0 {
+		e.metrics.requests.WithLabelValues(t.layer, "limited").Inc()
+		maps.Copy(h, given.headers)
+		h.Set("Content-Type", "application/json; charset=utf-8")
+		h.Set("Cache-Control", "no-store")
+		h.Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+		w.WriteHeader(http.StatusTooManyRequests)
+		io.WriteString(w, `{"statusCode":429,"code":"common.too_many_requests",`+
+			`"message":"Muitos pedidos em pouco tempo. Espere um minuto e tente de novo"}`)
+		return
+	}
 	data, local, err := e.store.get(ctx, t.key())
-	cancel()
 	if err != nil {
 		result := "miss"
 		if !errors.Is(err, errMiss) && r.Context().Err() == nil {
 			result = "error"
 			e.log.warn("consulta ao cache falhou; requisição repassada à API", err)
 		}
-		e.metrics.requests.WithLabelValues(t.layer, result).Inc()
-		e.proxy.ServeHTTP(w, r)
+		e.pass(w, r, t.layer, result)
 		return
 	}
 	result := "hit_storage"
 	if local {
 		result = "hit_memory"
 	}
-	elapsed := time.Since(started)
 	e.metrics.requests.WithLabelValues(t.layer, result).Inc()
-	e.metrics.duration.WithLabelValues(result).Observe(elapsed.Seconds())
+	e.metrics.duration.WithLabelValues(result).Observe(time.Since(started).Seconds())
 
-	h := w.Header()
+	maps.Copy(h, given.headers)
 	h.Set("Content-Type", "image/png")
 	h.Set("Content-Length", strconv.Itoa(len(data)))
 	h.Set("Cache-Control", tileCacheControl)
+	h.Set("Vary", tileVary)
 	h.Set("X-Cache", "HIT")
-	h.Set("X-Response-Time", strconv.FormatFloat(elapsed.Seconds(), 'f', 3, 64))
-	h.Set("X-Request-ID", requestID(r))
-	e.cors(h, r)
 	w.Write(data)
 }
 
-// cors repete o CORSMiddleware da API para respostas simples. O preflight vai para a API.
-func (e *edge) cors(h http.Header, r *http.Request) {
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		return
-	}
-	h.Set("Access-Control-Allow-Credentials", "true")
-	h.Set("Access-Control-Expose-Headers", exposedHeaders)
-	if allowedOrigin.MatchString(origin) || slices.Contains(e.origins, origin) {
-		h.Set("Access-Control-Allow-Origin", origin)
-		h.Add("Vary", "Origin")
-	}
-}
-
-// Mesmo formato aceito por app/middleware/request_id.py.
-var validRequestID = regexp.MustCompile(`^[\w.:-]{1,128}$`)
-
-func requestID(r *http.Request) string {
-	if id := r.Header.Get("X-Request-ID"); validRequestID.MatchString(id) {
-		return id
-	}
-	var b [16]byte
-	rand.Read(b[:])
-	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+func (e *edge) pass(w http.ResponseWriter, r *http.Request, layer, result string) {
+	e.metrics.requests.WithLabelValues(layer, result).Inc()
+	e.proxy.ServeHTTP(w, r)
 }
 
 // newProxy repassa a requisição como chegou. Não há prazo para a resposta: gerar um tile
@@ -117,16 +115,12 @@ func newProxy(c config, transport http.RoundTripper, m *metrics, log *throttledL
 			p.Out.URL.Scheme, p.Out.URL.Host = c.upstream.Scheme, c.upstream.Host
 			p.Out.URL.RawQuery = p.In.URL.RawQuery
 			p.Out.Host = p.In.Host
-			// ReverseProxy remove estes cabeçalhos; quem os define é o Traefik.
-			for _, name := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto"} {
+			for _, name := range forwarded {
 				if values, ok := p.In.Header[name]; ok {
 					p.Out.Header[name] = values
 				}
 			}
-			if ip, _, err := net.SplitHostPort(p.In.RemoteAddr); err == nil {
-				if chain := p.Out.Header.Get("X-Forwarded-For"); chain != "" {
-					ip = chain + ", " + ip
-				}
+			if ip, _, err := net.SplitHostPort(p.In.RemoteAddr); err == nil && p.Out.Header.Get("X-Forwarded-For") == "" {
 				p.Out.Header.Set("X-Forwarded-For", ip)
 			}
 		},
@@ -141,7 +135,6 @@ func newProxy(c config, transport http.RoundTripper, m *metrics, log *throttledL
 			h.Set("Cache-Control", "no-store, must-revalidate")
 			h.Set("Retry-After", "2")
 			h.Set("X-Error-Reason", "api_unavailable")
-			(&edge{origins: c.origins}).cors(h, r)
 			w.WriteHeader(http.StatusServiceUnavailable)
 		},
 	}
@@ -152,8 +145,8 @@ func newTransport() *http.Transport {
 		DialContext:         (&net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		MaxIdleConns:        512,
 		MaxIdleConnsPerHost: 256,
-		// O balanceamento do Swarm é por conexão: conexões ociosas curtas redistribuem a carga.
-		IdleConnTimeout:    30 * time.Second,
+		// O Node encerra a conexão ociosa em 5 segundos; largá-la antes evita usá-la nesse instante.
+		IdleConnTimeout:    4 * time.Second,
 		DisableCompression: true,
 	}
 }
@@ -170,7 +163,7 @@ func newMetrics() *metrics {
 		registry: prometheus.NewRegistry(),
 		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "tiles_edge_requests_total",
-			Help: "Requisições por camada e resultado: hit_memory, hit_storage, miss, error ou bypass.",
+			Help: "Requisições por camada e resultado: hit_memory, hit_storage, miss, error, limited, no_grant ou bypass.",
 		}, []string{"layer", "result"}),
 		duration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name:    "tiles_edge_hit_seconds",

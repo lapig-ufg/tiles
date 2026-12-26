@@ -1,8 +1,8 @@
-# tiles-edge: entrega em Go os tiles que já estão em cache. Stack separada da principal, para
-# ligar e desligar sem tocar na API:
+# tiles-edge: entrega em Go as imagens da inspeção do TVI que já estão em cache. Stack separada,
+# para ligar e desligar sem tocar na API do TVI nem na de tiles:
 #
 #   ligar:    docker stack deploy -c config/swarm/tiles-edge.compose.yml prod_tiles_edge
-#   desligar: docker stack rm prod_tiles_edge   (o tráfego volta sozinho para a API)
+#   desligar: docker stack rm prod_tiles_edge   (o tráfego volta sozinho para a API do TVI)
 #
 # Pré-requisitos e conferência antes de ligar: tiles-edge/README.md
 version: '3.8'
@@ -11,15 +11,11 @@ services:
   edge:
     image: lapig/tiles-edge:${TILES_EDGE_TAG:-prod_latest}
     environment:
-      # Só camadas SEM login. O tiles-edge não confere credenciais: uma camada que passe a
-      # exigir login precisa sair desta lista antes. Vazio = apenas repassa à API.
-      EDGE_PUBLIC_LAYERS: ${TILES_EDGE_PUBLIC_LAYERS-landsat,s2_harmonized}
-      # Mesmo valor da API. Com false, nada sai do cache: tudo é repassado.
-      TILES_V1_PUBLIC: ${TILES_V1_PUBLIC:-true}
-      EDGE_UPSTREAM: ${TILES_EDGE_UPSTREAM:-http://prod_tiles_tile:8080}
+      # Vazio = apenas repassa à API do TVI.
+      EDGE_LAYERS: ${TILES_EDGE_LAYERS-landsat,s2_harmonized}
+      EDGE_UPSTREAM: ${TVI_API_UPSTREAM:?informe o endereço interno da API do TVI}
       EDGE_CACHE_BYTES: ${TILES_EDGE_CACHE_BYTES:-268435456}
       GOMEMLIMIT: 450MiB
-      ALLOW_ORIGINS: http://localhost:4200
       REDIS_URL: redis://tile-valkey:6379
       S3_ENDPOINT: http://s3-tiles:8333
       S3_BUCKET: cache
@@ -29,8 +25,10 @@ services:
       - tiles_edge_s3_access_key
       - tiles_edge_s3_secret_key
     networks:
-      - traefik-public
-      - tiles-valkey-network
+      traefik-public:
+        aliases: [tiles-edge]
+      tiles-valkey-network:
+        aliases: [tiles-edge]
     stop_grace_period: 30s
     deploy:
       mode: replicated
@@ -41,14 +39,13 @@ services:
       labels:
         - "traefik.enable=true"
         - "traefik.swarm.network=traefik-public"
-        # Prioridade entre tiles-stac (500) e tiles-unified (tamanho da regra).
-        - "traefik.http.routers.tiles-edge.rule=(Host(`tiles.lapig.iesa.ufg.br`) || Host(`tm1.lapig.iesa.ufg.br`) || Host(`tm2.lapig.iesa.ufg.br`) || Host(`tm3.lapig.iesa.ufg.br`) || Host(`tm4.lapig.iesa.ufg.br`) || Host(`tm5.lapig.iesa.ufg.br`)) && Method(`GET`) && PathRegexp(`^/api/layers/(landsat|s2_harmonized)/[0-9]+/[0-9]+/[0-9]+$$`) && !QueryRegexp(`provider`,`.`)"
+        - "traefik.http.routers.tiles-edge.rule=Host(`${TVI_HOST:?informe o domínio do TVI}`) && Method(`GET`) && PathRegexp(`^/api/v1/campaigns/[0-9A-Fa-f-]{36}/sources/[0-9A-Fa-f-]{36}/tiles/[0-9]+/[0-9]+/[0-9]+$$`)"
+        # Acima da rota do TVI, cuja prioridade padrão é o tamanho da regra.
         - "traefik.http.routers.tiles-edge.priority=400"
         - "traefik.http.routers.tiles-edge.entrypoints=websecure"
         - "traefik.http.routers.tiles-edge.tls=true"
         - "traefik.http.routers.tiles-edge.tls.certresolver=le"
         - "traefik.http.routers.tiles-edge.service=tiles-edge"
-        - "traefik.http.routers.tiles-edge.middlewares=rate-limit-tiles@file,secure-headers@file"
         - "traefik.http.services.tiles-edge.loadbalancer.server.port=8080"
         - "traefik.http.services.tiles-edge.loadbalancer.passhostheader=true"
         - "traefik.http.services.tiles-edge.loadbalancer.healthcheck.path=/health"

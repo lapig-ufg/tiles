@@ -6,54 +6,53 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
-	"strings"
 )
 
-// tile é uma requisição que a API Python responderia a partir de uma única chave canônica.
+// tile é uma imagem que a API de tiles responderia a partir de uma única chave canônica.
 type tile struct {
 	layer, period, visparam, mode string
 	x, y, z, year, month          int
 }
 
-const tilePrefix = "/api/layers/"
+const uuidPattern = `[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}`
 
 var (
-	integer  = regexp.MustCompile(`^(0|[1-9][0-9]{0,6})$`)
+	tilePath = regexp.MustCompile(`^(/api/v1/campaigns/` + uuidPattern + `/sources/` + uuidPattern + `)` +
+		`/tiles/(0|[1-9][0-9]?)/(0|[1-9][0-9]{0,6})/(0|[1-9][0-9]{0,6})$`)
+	bearer   = regexp.MustCompile(`^(?i:Bearer) [A-Za-z0-9._-]+$`)
 	fourYear = regexp.MustCompile(`^[1-9][0-9]{3}$`)
 	twoMonth = regexp.MustCompile(`^(0?[1-9]|1[0-2])$`)
 )
 
-// parseTile só reconhece a forma exata que os clientes usam. Qualquer outra (parâmetro
-// desconhecido ou repetido, `provider`, `campaign_id`, credencial, número fora do padrão)
-// devolve false e segue para a API, que decide.
-func parseTile(r *http.Request) (tile, bool) {
-	var t tile
-	if r.Method != http.MethodGet || r.Header.Get("Authorization") != "" || r.URL.RawPath != "" {
-		return t, false
+// parseTile só reconhece a forma exata que o aplicativo usa e devolve também o caminho da fonte.
+// Qualquer outra (parâmetro desconhecido ou repetido, ponto de inspeção, número fora do padrão,
+// falta de token) devolve false e segue para a API, que decide.
+func parseTile(r *http.Request) (t tile, source string, ok bool) {
+	if r.Method != http.MethodGet || r.URL.RawPath != "" {
+		return t, "", false
 	}
-	rest, ok := strings.CutPrefix(r.URL.Path, tilePrefix)
-	parts := strings.Split(rest, "/")
-	if !ok || len(parts) != 4 {
-		return t, false
+	if tokens := r.Header.Values("Authorization"); len(tokens) != 1 || !bearer.MatchString(tokens[0]) {
+		return t, "", false
 	}
-	t.layer = parts[0]
-	for i, target := range []*int{&t.x, &t.y, &t.z} {
-		if !integer.MatchString(parts[i+1]) {
-			return t, false
-		}
-		*target, _ = strconv.Atoi(parts[i+1])
+	parts := tilePath.FindStringSubmatch(r.URL.Path)
+	if parts == nil {
+		return t, "", false
 	}
+	t.z, _ = strconv.Atoi(parts[2])
+	t.x, _ = strconv.Atoi(parts[3])
+	t.y, _ = strconv.Atoi(parts[4])
 	if t.z < 6 || t.z > 18 || t.x >= 1<<t.z || t.y >= 1<<t.z {
-		return t, false
+		return t, "", false
 	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return t, false
+		return t, "", false
 	}
 	for name, values := range query {
-		if len(values) != 1 {
-			return t, false
+		if len(values) != 1 || values[0] == "" {
+			return t, "", false
 		}
 		value := values[0]
 		switch name {
@@ -63,41 +62,51 @@ func parseTile(r *http.Request) (tile, bool) {
 			t.visparam = value
 		case "year":
 			if !fourYear.MatchString(value) {
-				return t, false
+				return t, "", false
 			}
 			t.year, _ = strconv.Atoi(value)
 		case "month":
 			if !twoMonth.MatchString(value) {
-				return t, false
+				return t, "", false
 			}
 			t.month, _ = strconv.Atoi(value)
 		case "compositeMode":
-			if t.layer != "landsat" || (value != "BEST_IMAGE" && value != "MOSAIC") {
-				return t, false
+			if value != "BEST_IMAGE" && value != "MOSAIC" {
+				return t, "", false
 			}
 			t.mode = value
 		default:
-			return t, false
+			return t, "", false
 		}
-	}
-	// Ano, período e visparam omitidos dependem de padrões da API; não são adivinhados aqui.
-	if t.year == 0 || t.visparam == "" {
-		return t, false
 	}
 	switch t.period {
 	case "MONTH":
 		if t.month == 0 {
-			return t, false
+			return t, "", false
 		}
 	case "WET", "DRY":
 		t.month = 0 // a chave canônica das estações não depende do mês
 	default:
+		return t, "", false
+	}
+	return t, parts[1], t.year != 0
+}
+
+// allowed completa a imagem com a camada da fonte e confere se a permissão a alcança.
+func (t tile) allowed(g *grant) (tile, bool) {
+	t.layer = g.Layer
+	if t.visparam == "" {
+		t.visparam = g.DefaultVisParam
+	}
+	if t.layer == "landsat" {
+		if t.mode == "" {
+			t.mode = "BEST_IMAGE"
+		}
+	} else if t.mode != "" {
 		return t, false
 	}
-	if t.layer == "landsat" && t.mode == "" {
-		t.mode = "BEST_IMAGE"
-	}
-	return t, true
+	return t, t.year >= g.Years.Start && t.year <= g.Years.End &&
+		slices.Contains(g.Periods, t.period) && slices.Contains(g.VisParams, t.visparam)
 }
 
 // key reproduz build_tile_cache_keys(...).png, de app/cache/keys.py.

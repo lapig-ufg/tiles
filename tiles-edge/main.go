@@ -1,4 +1,4 @@
-// tiles-edge entrega os tiles que já estão em cache e repassa o restante à API Python.
+// tiles-edge entrega as imagens da inspeção que já estão em cache e repassa o restante à API do TVI.
 package main
 
 import (
@@ -39,9 +39,8 @@ func run(c config) error {
 
 	m, log, transport := newMetrics(), &throttledLog{}, newTransport()
 	e := &edge{
-		layers: c.layers, origins: c.origins, lookup: c.lookup, metrics: m, log: log,
-		catalog: newCatalog(c.upstream, &http.Client{Transport: transport}),
-		proxy:   newProxy(c, transport, m, log),
+		layers: c.layers, lookup: c.lookup, metrics: m, log: log, limiter: newLimiter(),
+		grants: newGrants(c.upstream, transport), proxy: newProxy(c, transport, m, log),
 	}
 	if len(c.layers) > 0 {
 		s, err := newStore(c)
@@ -53,11 +52,6 @@ func run(c config) error {
 		m.registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 			Name: "tiles_edge_memory_cache_bytes", Help: "Bytes de tiles em memória.",
 		}, func() float64 { return float64(s.local.bytes()) }))
-		go e.catalog.run(ctx, c.catalogEvery, func(err error) {
-			if err != nil {
-				log.warn("catálogo da API não atualizado", err)
-			}
-		})
 	}
 
 	// Métricas e saúde ficam em outra porta, que não é publicada no Traefik.

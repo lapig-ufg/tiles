@@ -1,12 +1,11 @@
-"""Gera o contrato entre a API e o tiles-edge (tiles-edge/testdata/contract.json).
+"""Gera o contrato entre a API de tiles e o tiles-edge (tiles-edge/testdata/contract.json).
 
-O tiles-edge monta em Go as mesmas chaves de cache que a API monta em Python. Este arquivo é
+O tiles-edge monta em Go as mesmas chaves de cache que a API de tiles monta em Python. Este arquivo é
 a referência comum: tests/unit/test_tiles_edge_contract.py falha se a API mudar, e os testes
 em Go falham se o tiles-edge não acompanhar.
 
 Uso: python scripts/tiles_edge_contract.py
 """
-import ast
 import json
 import random
 import sys
@@ -27,21 +26,10 @@ def _case(layer, x, y, z, **query):
         visparam=query['visparam'], geohash=geohash, z=z, x=x, y=y,
         composite_mode=query.get('compositeMode', 'BEST_IMAGE') if layer == 'landsat' else None,
     )
-    return {'url': f'/api/layers/{layer}/{x}/{y}/{z}?{urlencode(query)}', 'key': keys.png}
-
-
-def _expose_headers() -> list[str]:
-    """Lista declarada no CORSMiddleware de main.py, lida sem importar a aplicação."""
-    for node in ast.walk(ast.parse((ROOT / 'main.py').read_text(encoding='utf-8'))):
-        if isinstance(node, ast.keyword) and node.arg == 'expose_headers':
-            return ast.literal_eval(node.value)
-    raise RuntimeError('expose_headers não encontrado em main.py')
+    return {'layer': layer, 'path': f'{z}/{x}/{y}?{urlencode(query)}', 'key': keys.png}
 
 
 def build() -> dict:
-    from app.core.tile_response import TILE_CACHE_CONTROL
-    from app.utils.cors import origin_regex
-
     rng = random.Random(20261226)
     cases = [
         _case('landsat', 2900, 4400, 13, period='MONTH', year=2020, month=7,
@@ -64,12 +52,7 @@ def build() -> dict:
                            period=rng.choice(['WET', 'DRY', 'MONTH']), year=rng.randint(1985, 2026),
                            month=rng.randint(1, 12), visparam='landsat-tvi-agri',
                            compositeMode=rng.choice(['BEST_IMAGE', 'MOSAIC'])))
-    return {
-        'cache_control': TILE_CACHE_CONTROL,
-        'expose_headers': ', '.join(_expose_headers()),
-        'origin_regex': origin_regex,
-        'tiles': cases,
-    }
+    return {'tiles': cases}
 
 
 def dump(contract) -> str:
