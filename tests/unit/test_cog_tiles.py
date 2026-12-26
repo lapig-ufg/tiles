@@ -5,6 +5,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from types import SimpleNamespace
 
 import fakeredis
 import numpy as np
@@ -414,3 +415,70 @@ def test_o_preparo_deixa_vagas_para_quem_inspeciona():
                     pass
     with admission.enter(background=True):
         pass
+
+
+def signed(signature, *names):
+    return [f"{HOST}/{name}?sig={signature}" for name in names or ("r.tif", "g.tif", "b.tif")]
+
+
+def test_le_com_a_assinatura_e_guarda_pelo_endereco_original(service, archive):
+    archive.files = {f"{url}?sig=1": data for url, data in archive.files.items()}
+    first = service.ask(signed=signed(1))
+    assert first.status_code == 200 and first.headers["x-cache"] == "MISS"
+    read = sum(last - first + 1 for _, first, last in archive.requests)
+    assert 0 < int(first.headers["x-source-bytes"]) <= read
+    archive.files.clear()
+    for extra in ({"signed": signed(2)}, {}, {"stored": True}):
+        found = service.ask(**extra)
+        assert found.content == first.content and found.headers["x-cache"] == "HIT"
+        assert found.headers["x-source-bytes"] == "0"
+
+
+def test_o_comeco_do_arquivo_serve_a_outra_assinatura(service, archive):
+    originals = archive.files
+    archive.files = {f"{url}?sig={at}": data for url, data in originals.items() for at in (1, 2)}
+    service.ask(signed=signed(1))
+    archive.requests.clear()
+    assert service.ask(tile(x=X + 1), signed=signed(2)).status_code == 200
+    assert archive.requests and all("sig=2" in url and first > 0 for url, first, _ in archive.requests)
+
+
+def test_a_falha_informa_o_que_ja_foi_lido_e_nao_mostra_a_assinatura(service, archive, monkeypatch):
+    archive.files = {f"{url}?sig=segredo": data for url, data in archive.files.items()}
+    archive.files.pop(f"{HOST}/b.tif?sig=segredo")
+    messages = []
+    monkeypatch.setattr(cog.logger, "warning", lambda *args: messages.append(str(args)))
+    refused = service.ask(signed=signed("segredo"))
+    assert refused.status_code == 422 and int(refused.headers["x-source-bytes"]) > 0
+    assert "segredo" not in refused.text + "".join(messages)
+
+
+def test_a_composicao_que_quebra_informa_o_que_ja_foi_lido(service, archive, monkeypatch):
+    archive.files = {f"{url}?sig=segredo": data for url, data in archive.files.items()}
+    render, address = cog.renderer().render, signed("segredo")[0]
+
+    def broken(*args):
+        render(*args)
+        raise ValueError(f"defeito em {address}")
+
+    messages = []
+    sink = cog.logger.add(messages.append, diagnose=True)
+    monkeypatch.setattr(cog, "renderer", lambda: SimpleNamespace(render=broken))
+    try:
+        failed = service.ask(signed=signed("segredo"))
+    finally:
+        cog.logger.remove(sink)
+    assert failed.status_code == 500 and int(failed.headers["x-source-bytes"]) > 0
+    assert "defeito" not in failed.text
+    assert "defeito" in "".join(messages) and "segredo" not in "".join(messages)
+
+
+@pytest.mark.parametrize("change", [
+    [f"{HOST}/r.tif?sig=1"] * 3,
+    [f"https://outro.exemplo.org/{name}.tif?sig=1" for name in "rgb"],
+    [f"{HOST}/{name}.tif?sig=1" for name in "rg"],
+    [f"{HOST}/{name}.tif?sig={'x' * 9000}" for name in "rgb"],
+])
+def test_recusa_assinatura_de_outro_arquivo(service, archive, change):
+    assert service.ask(signed=change).status_code == 422
+    assert not archive.requests

@@ -27,6 +27,8 @@ STORAGE = (".amazonaws.com", ".blob.core.windows.net", "storage.googleapis.com")
 WAIT_SECONDS = 20
 TIMEOUT = urllib3.Timeout(connect=5, read=20)
 MAX_URL_LENGTH = 2048
+# A autorização temporária da AWS acrescenta de um a três mil caracteres ao endereço.
+MAX_SIGNED_LENGTH = 8192
 
 
 class SourceRefused(ValueError):
@@ -79,7 +81,7 @@ def _pools() -> urllib3.PoolManager:
     return pools
 
 
-def validate_url(url: str) -> str:
+def validate_url(url: str, limit: int = MAX_URL_LENGTH) -> str:
     """Devolve o servidor da URL, que precisa ser HTTPS, sem credenciais nem porta própria."""
     try:
         parsed = urlsplit(url)
@@ -87,7 +89,7 @@ def validate_url(url: str) -> str:
     except ValueError as exc:
         raise SourceRefused("Endereço de arquivo inválido") from exc
     if (
-        len(url) > MAX_URL_LENGTH or parsed.scheme != "https" or not parsed.hostname
+        len(url) > limit or parsed.scheme != "https" or not parsed.hostname
         or parsed.username is not None or parsed.password is not None
         or port not in (None, 443) or parsed.fragment or re.search(r"[\s\\]", url)
     ):
@@ -122,7 +124,7 @@ class Origins:
 
     def read(self, url: str, start: int, end: int) -> Slice:
         """Bytes de ``start`` a ``end``, inclusive; o fim do arquivo encurta a resposta."""
-        slot = self._slot(validate_url(url))
+        slot = self._slot(validate_url(url, MAX_SIGNED_LENGTH))
         if not slot.acquire(timeout=WAIT_SECONDS):
             raise OriginBusy("Leituras em andamento na origem")
         try:
@@ -207,12 +209,30 @@ class Headers:
             self._found.pop(url, None)
 
 
-class RemoteFile:
-    """Arquivo remoto para o GDAL, que o lê em sequência; ``fetch`` traz antes, em paralelo, o que ele pedirá."""
+class Meter:
+    """Bytes recebidos da origem para compor uma imagem: é o que um acervo pago cobra."""
 
-    def __init__(self, url: str, origins: Origins, headers: Headers, ranges: ThreadPoolExecutor) -> None:
+    def __init__(self) -> None:
+        self.bytes = 0
+        self._lock = threading.Lock()
+
+    def add(self, size: int) -> None:
+        with self._lock:
+            self.bytes += size
+
+
+class RemoteFile:
+    """
+    Arquivo remoto para o GDAL, que o lê em sequência; ``fetch`` traz antes, em paralelo, o que ele pedirá.
+
+    ``address`` é o endereço com autorização de leitura, quando o acervo a exige; ``url`` identifica o arquivo.
+    """
+
+    def __init__(self, url: str, origins: Origins, headers: Headers, ranges: ThreadPoolExecutor,
+                 address: str | None = None, meter: Meter | None = None) -> None:
         self.url, self._origins, self._ranges = url, origins, ranges
-        header = headers.get(url, lambda: origins.read(url, 0, HEADER_BYTES - 1))
+        self._address, self._meter = address or url, meter or Meter()
+        header = headers.get(url, lambda: self._receive(0, HEADER_BYTES - 1))
         self.size, self._version = header.total, header.version
         self._parts: list[tuple[int, bytes]] = [(0, header.body)]
         self._received = 0
@@ -225,8 +245,13 @@ class RemoteFile:
                 return body[start - first:start - first + size]
         return None
 
+    def _receive(self, start: int, end: int) -> Slice:
+        found = self._origins.read(self._address, start, end)
+        self._meter.add(len(found.body))
+        return found
+
     def _load(self, start: int, end: int) -> tuple[int, bytes]:
-        found = self._origins.read(self.url, start, end)
+        found = self._receive(start, end)
         if (found.total, found.version) != (self.size, self._version):
             raise SourceChanged("O arquivo mudou durante a leitura")
         return start, found.body

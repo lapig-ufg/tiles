@@ -21,7 +21,7 @@ from app.modules.bdc.transport import digest
 from app.modules.bdc.visualization import PALETTE, visualize
 
 from .transport import (
-    MAX_URL_LENGTH, Headers, Origins, RemoteFile, SourceChanged, SourceRefused, SourceUnavailable, origin_lease,
+    MAX_URL_LENGTH, Headers, Meter, Origins, RemoteFile, SourceChanged, SourceRefused, SourceUnavailable, origin_lease,
     validate_url,
 )
 
@@ -170,11 +170,11 @@ class Renderer:
         self._files = ThreadPoolExecutor(24, thread_name_prefix="cog-file")
         self._ranges = ThreadPoolExecutor(48, thread_name_prefix="cog-range")
 
-    def _file(self, url: str, tile: ComposedTile, bands: list[int]) -> np.ma.MaskedArray:
+    def _file(self, url: str, tile: ComposedTile, bands: list[int], address: str, meter: Meter) -> np.ma.MaskedArray:
         for last in (False, True):
             remote = None
             try:
-                remote = RemoteFile(url, self.origins, self.headers, self._ranges)
+                remote = RemoteFile(url, self.origins, self.headers, self._ranges, address, meter)
                 return _sample(remote, tile, bands)
             except SourceChanged:
                 self.headers.discard(url)
@@ -190,15 +190,18 @@ class Renderer:
                 raise SourceRefused("O arquivo não é um GeoTIFF legível") from exc
         raise SourceUnavailable("O arquivo mudou durante a leitura")
 
-    def render(self, tile: ComposedTile, background: bool = False) -> bytes:
+    def render(self, tile: ComposedTile, background: bool = False, signed: list[str] | None = None,
+               meter: Meter | None = None) -> bytes:
         """PNG da imagem; todo transparente quando a cena não tem dados na área."""
+        meter = meter or Meter()
+        addresses = dict(zip(tile.files, signed or tile.files))
         files: dict[str, list[int]] = {}
         for url, band in tile.bands():
             files.setdefault(url, [])
             if band not in files[url]:
                 files[url].append(band)
         with origin_lease(tile.files, background) as parallel:
-            read: Callable = lambda item: self._file(item[0], tile, item[1])
+            read: Callable = lambda item: self._file(item[0], tile, item[1], addresses[item[0]], meter)
             found = map(read, files.items()) if parallel == 1 else self._files.map(read, files.items())
             read_bands = {(url, band): layer
                           for (url, bands), layers in zip(files.items(), found)
