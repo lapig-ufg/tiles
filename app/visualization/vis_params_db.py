@@ -20,6 +20,9 @@ class VisParamsManager:
         self._cache: Dict[str, VisParamDocument] = {}
         self._landsat_mappings: Optional[LandsatCollectionMapping] = None
         self._initialized = False
+        # Formato VISPARAMS derivado de `_cache`; refeito quando o catálogo muda.
+        self._visparams_dict: Optional[Dict[str, Dict[str, Any]]] = None
+        self._visparams_source: Optional[Dict[str, VisParamDocument]] = None
     
     async def initialize(self):
         """Load all vis params into memory cache"""
@@ -96,10 +99,35 @@ class VisParamsManager:
         vis_doc = await self.get_vis_param(vis_type)
         return landsat_visualization(vis_doc, collection_name)
 
+    async def get_visparams_dict(self) -> Dict[str, Dict[str, Any]]:
+        """Catálogo no formato VISPARAMS, montado uma vez por carga.
+
+        É consultado em toda requisição de tile, inclusive quando o PNG já está em
+        cache. O resultado é compartilhado: quem chama não deve alterá-lo.
+        """
+        if not self._initialized:
+            await self.initialize()
+        if self._visparams_dict is not None and self._visparams_source is self._cache:
+            return self._visparams_dict
+
+        result = {}
+        for name, doc in self._cache.items():
+            if doc.vis_params:
+                result[name] = sentinel_visualization(doc)
+            elif doc.satellite_configs:
+                # Landsat style
+                result[name] = {"visparam": {
+                    config.collection_id: normalize_visualization(config.vis_params)
+                    for config in doc.satellite_configs
+                }}
+        self._visparams_dict, self._visparams_source = result, self._cache
+        return result
+
     async def refresh_cache(self):
         """Refresh the cache from database"""
         self._initialized = False
-        self._cache.clear()
+        # Dicionário novo, e não `clear()`: a troca de objeto invalida o formato derivado.
+        self._cache = {}
         await self.initialize()
 
 
@@ -113,20 +141,7 @@ async def get_visparams_dict() -> Dict[str, Dict[str, Any]]:
     Get VISPARAMS-style dictionary for backward compatibility
     Returns the same structure as the original VISPARAMS constant
     """
-    all_params = await vis_params_manager.get_all_vis_params()
-    result = {}
-    
-    for name, doc in all_params.items():
-        if doc.vis_params:
-            result[name] = sentinel_visualization(doc)
-        elif doc.satellite_configs:
-            # Landsat style
-            visparam = {}
-            for sat_config in doc.satellite_configs:
-                visparam[sat_config.collection_id] = normalize_visualization(sat_config.vis_params)
-            result[name] = {"visparam": visparam}
-    
-    return result
+    return await vis_params_manager.get_visparams_dict()
 
 
 def get_landsat_collection(year: int) -> str:

@@ -1,5 +1,4 @@
 import typing
-import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
@@ -15,11 +14,9 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core import settings, logger
 from app.core.config import start_logger, REDIS_URL
-from app.core.metrics import observe_request
 from app.core.database import Base, engine
 from app.mapgrid import mount_mapgrid
 from app.router import created_routes
@@ -53,30 +50,6 @@ class ORJSONResponse(JSONResponse):
 
     def render(self, content: typing.Any) -> bytes:
         return orjson.dumps(content)
-
-# Middleware simplificado para timing + métricas Prometheus.
-class TimingMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
-        start_time = time.time()
-
-        response = await call_next(request)
-
-        duration = time.time() - start_time
-        response.headers["X-Response-Time"] = f"{duration:.3f}"
-
-        # Observa métrica de tile. `observe_request` ignora paths fora dos
-        # layers (health, metrics, root) — sem label cardinality explosion.
-        try:
-            observe_request(
-                path=request.url.path,
-                status_code=response.status_code,
-                error_reason=response.headers.get("X-Error-Reason"),
-                duration_seconds=duration,
-            )
-        except Exception:  # nunca quebrar request por falha de métrica
-            logger.exception("Falha ao observar métrica")
-
-        return response
 
 # Lifespan manager para inicialização assíncrona
 @asynccontextmanager
@@ -150,6 +123,7 @@ app.add_exception_handler(TileLockUnavailable, capacity_exception_handler)
 # em ordem inversa da adição — então este precisa ser o último add_middleware
 # chamado entre os dois.
 from app.middleware.request_id import RequestIdMiddleware
+from app.middleware.timing import TimingMiddleware
 
 # Middleware de timing + métricas (inclui request_id no contexto via loguru)
 app.add_middleware(TimingMiddleware)

@@ -28,6 +28,7 @@ http:
       compress:
         excludedContentTypes:
           - text/event-stream
+          - image/png    # PNG já é comprimido: recomprimir só gasta CPU
     
     # ModSecurity com configuração otimizada
     my-traefik-modsecurity-plugin:

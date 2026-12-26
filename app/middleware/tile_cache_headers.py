@@ -1,7 +1,8 @@
 """Cache público das imagens da V1, decidido por resposta."""
 from starlette.datastructures import MutableHeaders
 
-PUBLIC_TILE = "public, max-age=2592000, immutable"
+from app.core.tile_response import TILE_CACHE_CONTROL
+
 _PREFIXES = ("/api/layers/", "/api/imagery/", "/api/aggregation/")
 
 
@@ -24,7 +25,7 @@ class TileCacheHeaders:
             if message["type"] == "http.response.start" and message["status"] == 200:
                 headers = MutableHeaders(scope=message)
                 if "cache-control" not in headers and headers.get("content-type", "").startswith("image/"):
-                    headers["Cache-Control"] = PUBLIC_TILE
+                    headers["Cache-Control"] = TILE_CACHE_CONTROL
             await send(message)
 
         await self.app(scope, receive, with_policy)

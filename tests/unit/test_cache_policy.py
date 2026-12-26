@@ -7,13 +7,14 @@ import pytest
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 
-from app.middleware.tile_cache_headers import PUBLIC_TILE, TileCacheHeaders
+from app.core.tile_response import TILE_CACHE_CONTROL
+from app.middleware.tile_cache_headers import TileCacheHeaders
 
 
 @pytest.mark.parametrize("path, status, headers, expected", [
-    ("/api/layers/landsat/1/1/1", 200, {}, PUBLIC_TILE),
-    ("/api/imagery/landsat/1/1/1", 200, {}, PUBLIC_TILE),
-    ("/api/aggregation/megatile/landsat/1/1/1", 200, {}, PUBLIC_TILE),
+    ("/api/layers/landsat/1/1/1", 200, {}, TILE_CACHE_CONTROL),
+    ("/api/imagery/landsat/1/1/1", 200, {}, TILE_CACHE_CONTROL),
+    ("/api/aggregation/megatile/landsat/1/1/1", 200, {}, TILE_CACHE_CONTROL),
     ("/api/layers/stac/1/1/1", 200, {"Cache-Control": "private, no-store"}, "private, no-store"),
     ("/api/layers/landsat/1/1/1", 503, {}, None),
     ("/api/cache/stats", 200, {}, None),
