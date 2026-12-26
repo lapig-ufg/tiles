@@ -162,6 +162,9 @@ def run_loop(action, stop):
                 continue
         except (HTTPException, PyMongoError, OSError):
             LOG.warning("Operação do consumidor temporariamente indisponível")
+        except Exception:
+            # Um item defeituoso não pode encerrar o consumidor, que voltaria a ele primeiro.
+            LOG.exception("Falha inesperada em operação do consumidor")
         stop.wait(1)
 
 
@@ -195,8 +198,8 @@ def run(store, science, stop, concurrency):
         if row:
             try:
                 preparation.advance(db, row)
-            except HTTPException as exc:
-                if exc.status_code not in (409, 422):
+            except Exception as exc:
+                if not isinstance(exc, HTTPException) or exc.status_code not in (409, 422):
                     # Vai para o fim da fila: uma execução que sempre falha não pode reter as demais.
                     db.runs.update_one({"_id": row["_id"], "preparation": "pending"},
                                        [{"$set": {"deferredAt": "$$NOW"}}])

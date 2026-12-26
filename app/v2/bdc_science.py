@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import httpx
+from fastapi import HTTPException
 
 from app.modules.bdc.catalog import STAC, period_dates
 from app.modules.bdc.local_quality import COLLECTIONS, compare_partitioned
@@ -67,6 +68,8 @@ class Remote:
             with self.client.stream(method, url, headers=headers) as response:
                 if response.status_code in (429, 503):
                     raise OriginResponsePaused(response.headers.get("Retry-After"))
+                if response.status_code >= 500:
+                    raise HTTPException(503, "Origem BDC indisponível", headers={"Retry-After": "5"})
                 check(
                     response.status_code == expected
                     and response.headers.get("content-encoding", "identity") == "identity",

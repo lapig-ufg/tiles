@@ -463,6 +463,49 @@ def test_saturation_exhaustion_retains_correct_reason(api, keys, monkeypatch):
     assert final["state"] == "failed" and final["attempts"] == 3 and final["reason"] == "admission_saturated"
 
 
+def test_indisponibilidade_esgotada_volta_a_fila_depois_do_intervalo(api, keys, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from unittest.mock import Mock
+
+    import pytest
+    from fastapi import HTTPException
+
+    client, db, point, snap, config = bootstrap(api, keys)
+    identity = link(client, "campaign", "a", snap, config)["referenceId"]
+    source = Mock()
+    source.select.side_effect = HTTPException(503, headers={"Retry-After": "5"})
+    runtime = client.app.state.science
+    monkeypatch.setattr(runtime, "source", lambda _: source)
+    for _ in range(references.MAX_ATTEMPTS):
+        with pytest.raises(HTTPException):
+            references.work(db, runtime, identity)
+        db.references.update_one({"_id": identity}, {"$set": {"leaseUntil": preparation.EPOCH}})
+    link(client, "campaign", "a", snap, config)
+    assert db.references.find_one({"_id": identity})["state"] == "failed"
+    db.references.update_one({"_id": identity}, {"$set": {
+        "reopenAt": datetime.now(timezone.utc) - timedelta(seconds=1)}})
+    link(client, "campaign", "a", snap, config)
+    reopened = db.references.find_one({"_id": identity})
+    assert reopened["state"] == "pending" and reopened["attempts"] == 0 and "reopenAt" not in reopened
+
+
+def test_erro_inesperado_nao_encerra_o_consumidor():
+    from threading import Event
+
+    stop = Event()
+    calls = []
+
+    def action():
+        calls.append(True)
+        if len(calls) == 2:
+            stop.set()
+        raise KeyError("campo ausente")
+
+    stop.wait = lambda _: None
+    worker.run_loop(action, stop)
+    assert len(calls) == 2
+
+
 def test_item_que_derruba_o_consumidor_deixa_de_ser_retomado(api, keys):
     client, db, point, snap, config = bootstrap(api, keys)
     preparation.advance(db, db.runs.find_one())

@@ -19,6 +19,7 @@ MAX_DERIVED_REGION_LOOKUPS = 32
 
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 MAX_ATTEMPTS = 3
+REOPEN_AFTER_MS = 15 * 60 * 1000
 INTERRUPTED = "consumer_interrupted"
 
 
@@ -30,6 +31,7 @@ def resolve(db, campaign, point_id, key, data, *, publish):
     existing = db.resolutions.find_one({"_id": binding})
     if existing:
         contract.check(existing["digest"] == digest, 409)
+        reopen_transient(db, existing["referenceId"])
         return history(db, campaign, point_id, existing["referenceId"])
     require_ready_snapshot(db, campaign, data["snapshotId"])
     snapshot = db.snapshots.find_one({"_id": snapshot_key(campaign, data["snapshotId"])}, {"pages": 1})
@@ -69,6 +71,15 @@ def ensure_reference(db, campaign, point_id, point, period, config, *, interacti
     if interactive:
         db.references.update_one({"_id": identity, "interactive": {"$ne": True}}, {"$set": {"interactive": True}})
     return identity
+
+
+def reopen_transient(db, identity):
+    """Indisponibilidade da origem não é resultado: a referência volta à fila depois do intervalo."""
+    db.references.update_one(
+        {"_id": identity, "state": "failed", "$expr": {"$lte": ["$reopenAt", "$$NOW"]},
+         "reopenAt": {"$exists": True}},
+        [{"$set": {"state": "pending", "attempts": 0, "leaseUntil": EPOCH}}, {"$unset": "reopenAt"}],
+    )
 
 
 def derived_identity(root_id, z, coords):
@@ -431,6 +442,8 @@ def process(db, science, identity, checkpoint=lambda: None):
         update = dict(state="failed", failureId=uuid4().hex, reason=failure_reason(exc), attempts=attempts, leaseUntil=EPOCH)
         if delay is not None and attempts < MAX_ATTEMPTS:
             update.update(state="pending", reason="origin_transient", leaseUntil={"$add": ["$$NOW", 1000 * delay]})
+        elif delay is not None:
+            update.update(reopenAt={"$add": ["$$NOW", REOPEN_AFTER_MS]})
         try:
             checkpoint()
         except Exception:

@@ -76,6 +76,9 @@ def test_fallback_is_distinct_from_empty_and_from_unversioned():
     feature = {"id": collection + "/known", "bands": [{"id": "SR_B1"}], "version": 7}
     assert select_scenes([feature], collection, ["SR_B2"])["mode"] == "fallback"
     assert select_scenes([], collection, ["SR_B2"])["scenes"] == []
+    complete = [dict(feature, id=f"{collection}/{name}", bands=[{"id": "SR_B2"}]) for name in ("nublada", "limpa")]
+    chosen = select_scenes([*complete, feature], collection, ["SR_B2"])
+    assert chosen == {"mode": "best", "scenes": [{"id": collection + "/limpa", "version": 7}]}
     with pytest.raises(HTTPException):
         select_scenes([dict(feature, version=None)], collection, ["SR_B2"])
 

@@ -87,6 +87,7 @@ class PrivateGeeTransport(httplib2.Http):
 def select_scenes(features, collection, required_bands):
     check(isinstance(features, list) and len(features) <= MAX_SCENES, 503)
     scenes = []
+    best = None
     for feature in features:
         asset = feature.get("id", "")
         version = feature.get("version")
@@ -103,8 +104,11 @@ def select_scenes(features, collection, required_bands):
         )
         bands = {band["id"] for band in feature["bands"]}
         scenes.append({"id": asset, "version": version})
+        # A ordem vai da cena mais nublada para a menos nublada.
         if required_bands and bands.issuperset(required_bands):
-            return {"mode": "best", "scenes": scenes[-1:]}
+            best = scenes[-1]
+    if best:
+        return {"mode": "best", "scenes": [best]}
     return {"mode": "fallback" if required_bands else "mosaic", "scenes": scenes}
 
 
