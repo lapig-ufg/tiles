@@ -31,6 +31,7 @@ def test_inspection_authorization(client, store, monkeypatch):
     publish.assert_called_once()
 
 
+@pytest.mark.usefixtures('visual_catalog')
 def test_order_and_pause(client, store, monkeypatch):
     store.db.campaign.update_one({}, {'$set': {'imagerySource': 'stac', 'initialYear': 2018}})
     store.db.points.insert_one(dict(_id='q', campaign='test', lat=-17, lon=-48))
@@ -59,6 +60,7 @@ def test_order_and_pause(client, store, monkeypatch):
     assert regional.advance(*args) == 'stale'
 
 
+@pytest.mark.usefixtures('visual_catalog')
 @pytest.mark.parametrize('layer,profile', [('landsat', 'landsat-tvi-false'), ('s2_harmonized', 'tvi-green')])
 def test_projection_reused_without_png(cache, monkeypatch, tmp_path, layer, profile):
     import app.modules.stac.storage as storage

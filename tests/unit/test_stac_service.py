@@ -458,6 +458,7 @@ def test_regional_profiles_share_only_matching_bands(cache, recipe, png, monkeyp
     assert search.call_count == 2
 
 
+@pytest.mark.usefixtures('visual_catalog')
 def test_adaptive_keeps_monthly_and_previous_png_during_quota_pause(cache, png, monkeypatch):
     from contextlib import nullcontext
     from unittest.mock import Mock

@@ -136,3 +136,14 @@ if "ee" not in sys.modules:
     serializer = _stub("ee.serializer")
     serializer.encode = lambda *_a, **_k: {}
     ee.serializer = serializer
+
+
+@pytest.fixture
+def visual_catalog(monkeypatch):
+    """Configuração visual fixa, no lugar da leitura do MongoDB."""
+    from app.modules.stac import service
+    from tests.visual_catalog import read
+
+    # O módulo pode ter sido reimportado por outra fixture: troca no que o serviço usa de fato.
+    monkeypatch.setitem(service.resolve_landsat_config_sync.__globals__, "_read_catalog", read)
+    monkeypatch.setitem(service.resolve_s2_config_sync.__globals__, "_read_catalog", read)

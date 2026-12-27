@@ -7,7 +7,7 @@ from time import monotonic, sleep
 import boto3
 import httpx
 import pytest
-from botocore.exceptions import ClientError, EndpointConnectionError
+from botocore.exceptions import ClientError, HTTPClientError
 from fastapi import HTTPException
 from PIL import Image
 
@@ -15,8 +15,29 @@ from app.v2.artifact_store import ArtifactStore
 from test_manifests import api, keys, mongo, provider, settings
 
 
+# O mesmo armazenamento da produção, na versão 4.16.
+SEAWEEDFS = "chrislusf/seaweedfs@sha256:203e6f6f5a593a8335fb6c6b440005069595b4273216528ef2a4d3d1ab0a0ed4"
+
+
 def docker(*args):
     return subprocess.check_output(["docker", *args], text=True).strip()
+
+
+def identity(user, *actions):
+    return {
+        "name": user,
+        "credentials": [{"accessKey": user, "secretKey": "synthetic-password"}],
+        "actions": list(actions),
+    }
+
+
+IDENTITIES = {
+    "identities": [
+        identity("synthetic", "Admin", "Read", "Write", "List"),
+        identity("receiver", *(f"{action}:private-imagery" for action in ("Read", "Write", "List", "ReadAcp"))),
+        identity("legacy-reader", *(f"{action}:legacy-imagery" for action in ("Read", "List", "ReadAcp"))),
+    ]
+}
 
 
 @pytest.fixture(scope="module")
@@ -26,17 +47,18 @@ def storage():
         "-d",
         "--rm",
         "-p",
-        "127.0.0.1::9000",
+        "127.0.0.1::8333",
         "-e",
-        "MINIO_ROOT_USER=synthetic",
-        "-e",
-        "MINIO_ROOT_PASSWORD=synthetic-password",
-        "minio/minio:latest",
-        "server",
-        "/data",
+        "IDENTITIES=" + json.dumps(IDENTITIES),
+        "--entrypoint",
+        "/bin/sh",
+        SEAWEEDFS,
+        "-ec",
+        'printf %s "$IDENTITIES" >/tmp/s3.json\n'
+        "exec weed server -dir=/tmp -ip=127.0.0.1 -ip.bind=0.0.0.0 -s3 -s3.config=/tmp/s3.json",
     )
     try:
-        url = "http://" + docker("port", container, "9000/tcp")
+        url = "http://" + docker("port", container, "8333/tcp")
 
         def client(user):
             return boto3.client(
@@ -48,24 +70,25 @@ def storage():
             )
 
         root = client("synthetic")
-        deadline = monotonic() + 15
+        deadline = monotonic() + 45
         while True:
             try:
-                root.list_buckets()
+                root.create_bucket(Bucket="private-imagery")
+                root.put_object(Bucket="private-imagery", Key="pronto", Body=b"1")
                 break
-            except (ClientError, EndpointConnectionError):
+            except (ClientError, HTTPClientError):
                 if monotonic() >= deadline:
                     raise
-                sleep(0.1)
-        for bucket in ("private-imagery", "legacy-imagery"):
-            root.create_bucket(Bucket=bucket)
+                sleep(0.2)
+        root.delete_object(Bucket="private-imagery", Key="pronto")
+        root.create_bucket(Bucket="legacy-imagery")
         root.put_bucket_versioning(Bucket="private-imagery", VersioningConfiguration={"Status": "Enabled"})
         policy = {
             "Version": "2012-10-17",
             "Statement": [
                 {
                     "Effect": "Allow",
-                    "Principal": {"AWS": ["*"]},
+                    "Principal": "*",
                     "Action": ["s3:GetObject"],
                     "Resource": ["arn:aws:s3:::legacy-imagery/*"],
                 }
@@ -73,50 +96,6 @@ def storage():
         }
         root.put_bucket_policy(Bucket="legacy-imagery", Policy=json.dumps(policy))
         root.put_object(Bucket="legacy-imagery", Key="public", Body=b"legacy")
-
-        def mc(command):
-            return docker(
-                "run",
-                "--rm",
-                "--network",
-                "container:" + container,
-                "--entrypoint",
-                "/bin/sh",
-                "minio/mc:latest",
-                "-ec",
-                "mc alias set local http://localhost:9000 synthetic synthetic-password >/dev/null\n" + command,
-            )
-
-        for user, bucket in (("receiver", "private-imagery"), ("legacy-reader", "legacy-imagery")):
-            permissions = {
-                "Version": "2012-10-17",
-                "Statement": [
-                    {
-                        "Effect": "Allow",
-                        "Action": ["s3:ListBucket", "s3:GetBucketVersioning", "s3:GetBucketPolicy"],
-                        "Resource": ["arn:aws:s3:::" + bucket],
-                    },
-                    {
-                        "Effect": "Allow",
-                        "Action": ["s3:GetObject", "s3:GetObjectVersion"]
-                        + (["s3:PutObject"] if user == "receiver" else []),
-                        "Resource": ["arn:aws:s3:::" + bucket + "/*"],
-                    },
-                ],
-            }
-            mc(
-                "mc admin user add local "
-                + user
-                + " synthetic-password\n"
-                + "echo '"
-                + json.dumps(permissions)
-                + "' >/tmp/policy.json\nmc admin policy create local "
-                + user
-                + " /tmp/policy.json\nmc admin policy attach local "
-                + user
-                + " --user "
-                + user
-            )
         yield root, client("receiver"), client("legacy-reader"), url
     finally:
         # A remoção forçada não leva os volumes anônimos da imagem, mesmo com --rm.
