@@ -218,6 +218,18 @@ def test_ocupacao_do_earth_engine_informa_quando_repetir(client, world):
     assert get(client).status_code == 200
 
 
+def test_miniatura_conclui_a_conexao_adiada(client, world, monkeypatch):
+    import time
+    from app.core import gee_auth
+
+    monkeypatch.setattr(gee_auth, '_deferred', 'processo')
+    monkeypatch.setattr(gee_auth, '_refused', (time.monotonic() + 3, 'project_restricted'))
+    response = get(client)
+    assert response.status_code == 503
+    assert response.headers['X-Error-Reason'] == 'gee_busy'
+    assert response.headers['Retry-After'] == '3'
+
+
 def test_disjuntor_aberto_recusa_sem_consultar(client, world):
     world.breaker_open = True
     response = get(client)

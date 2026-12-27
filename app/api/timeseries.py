@@ -9,7 +9,7 @@ Nota: endpoints NDWI foram separados em timeseries_ndwi.py.
 from typing import Optional
 
 import ee
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 from app.modules.timeseries_expressions import (
@@ -21,9 +21,10 @@ from app.modules.timeseries_expressions import (
 from app.services.timeseries_service import parse_smoothing_method, series_response
 from app.core.config import logger
 from app.core.gee_admission import GoogleAdmissionError
+from app.core.gee_auth import ensure_gee_initialized
 from app.utils.ee_compute import compute_parallel
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(ensure_gee_initialized)])
 
 
 def _handle_ee_quota_error(exc: ee.EEException) -> None:

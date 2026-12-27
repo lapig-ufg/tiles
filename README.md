@@ -181,6 +181,17 @@ Os limites `GEE_ADMISSION_*` são gravados no Redis na primeira execução (chav
 
 Na V2, uma pessoa sozinha não esgota a cota. Quem já ocupa `GEE_ADMISSION_CALLER_SHARE` vagas (padrão 5) não toma as últimas `GEE_ADMISSION_CALLER_RESERVE` (padrão 5), que ficam para quem ocupa menos; a taxa por segundo segue a mesma proporção. Com 20 vagas, uma pessoa sozinha chega a 15. A reserva `0` desliga a regra. Esses dois valores não fazem parte da política gravada e podem mudar sem parar os processos. No BDC, a última vaga de leitura nunca vai para quem já ocupa outra. Contas de serviço, tarefas em segundo plano e a V1, que não identifica quem pede, ficam fora dessa divisão.
 
+Quando a cota mensal de um projeto acaba, o Google o coloca em modo restrito: continua atendendo, com menos chamadas simultâneas, sem informar quantas. O serviço passa então a usar o projeto em ritmo reduzido, com um limite próprio, comum a todas as réplicas:
+
+- começa em 4 chamadas simultâneas, cai pela metade a cada nova recusa (mínimo de 1) e sobe 1 a cada 10 respostas aceitas por vaga;
+- depois de cada recusa há um recuo de 2 a 60 segundos;
+- volta ao normal ao chegar a `GEE_ADMISSION_MAX_CONCURRENT` ou uma hora depois da última recusa;
+- o segundo plano espera `GEE_ADMISSION_RESTRICTED_COOLDOWN_SECONDS` (padrão 900) e depois usa no máximo uma vaga, nunca a última.
+
+Os demais projetos não são afetados. `GEE_ADMISSION_WAIT_SECONDS` define quanto um pedido espera pela vaga: com 2 segundos, um projeto restrito atende cerca de metade do que atende com 8. As mudanças de ritmo aparecem no registro, com o identificador resumido do projeto, e em `gee_restricted_events_total`. As recusas saem somadas por motivo, uma linha por minuto em cada processo.
+
+Um processo web que inicia sem conseguir vaga no Earth Engine não encerra: serve o que está em cache e conecta no primeiro pedido que precisar. Enquanto isso, `/health` informa a falta de conexão e `/health/light`, usada pelo balanceador, segue respondendo. Política divergente e credencial inválida encerram a partida.
+
 ## 📊 Console de Administração
 
 - **MinIO Console**: http://localhost:9001 (minioadmin/minioadmin)

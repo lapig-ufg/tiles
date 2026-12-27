@@ -7,9 +7,12 @@ chamadas existentes (sem argumentos).
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import socket
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 from app.core.config import settings, logger
 
@@ -17,8 +20,19 @@ from app.core.config import settings, logger
 _manager = None
 _manager_lock = threading.RLock()
 
+# Processo que iniciou sem conexão, a tentativa em andamento e a última recusa (válida até, motivo).
+_deferred: str | None = None
+_connection = None
+_connection_lock = threading.Lock()
+_connector = ThreadPoolExecutor(max_workers=1, thread_name_prefix='gee-connect')
+_refused = (0, '')
 
-def initialize_earth_engine(worker_id: str | None = None) -> None:
+
+def _default_worker_id() -> str:
+    return f"{socket.gethostname()}-{os.getpid()}"
+
+
+def initialize_earth_engine(worker_id: str | None = None, *, interactive: bool = False) -> None:
     """Inicializa o Google Earth Engine com uma SA do pool.
 
     Se GEE_SA_DIRECTORY estiver configurado e contiver mais de uma SA,
@@ -27,6 +41,7 @@ def initialize_earth_engine(worker_id: str | None = None) -> None:
 
     Args:
         worker_id: Identificador único do worker. Se None, gera automaticamente.
+        interactive: Conecta com a prioridade e a espera de quem aguarda uma resposta.
     """
     global _manager
 
@@ -39,14 +54,14 @@ def initialize_earth_engine(worker_id: str | None = None) -> None:
             return
 
         if not worker_id:
-            worker_id = f"{socket.gethostname()}-{os.getpid()}"
+            worker_id = _default_worker_id()
 
         manager = None
         try:
             from app.core.gee_admission import gee_startup
             from app.core.gee_pool import ServiceAccountPool, WorkerGEEManager
 
-            with gee_startup():
+            with gee_startup(interactive=interactive):
                 pool = ServiceAccountPool.get_instance()
                 manager = WorkerGEEManager(pool)
                 manager.initialize(worker_id)
@@ -80,13 +95,53 @@ def shutdown_earth_engine() -> None:
             _manager = None
 
 
-# Singleton pattern para contextos async
-_gee_initialized = False
+def start_earth_engine(worker_id: str | None = None) -> None:
+    """Conecta na partida do processo web.
+
+    Uma recusa passageira do orçamento, como a do projeto em modo restrito, adia a conexão para o
+    primeiro pedido que precisar dela: o processo segue servindo o que está em cache.
+    """
+    from app.core.gee_admission import GoogleAdmissionError
+
+    global _deferred
+    if _deferred is not None:
+        return
+    try:
+        initialize_earth_engine(worker_id)
+    except GoogleAdmissionError as exc:
+        if exc.reason == 'policy_mismatch':
+            raise
+        _deferred = worker_id or _default_worker_id()
+        logger.warning('Conexão ao Earth Engine adiada na partida: {}', exc.reason)
+
+
+def _connect_deferred() -> None:
+    from app.core.gee_admission import GoogleAdmissionError
+
+    global _deferred, _refused
+    try:
+        initialize_earth_engine(_deferred, interactive=True)
+    except Exception as exc:
+        refusal = exc if isinstance(exc, GoogleAdmissionError) else GoogleAdmissionError(5, 'startup_failed')
+        _refused = (time.monotonic() + min(refusal.retry_after, 5), refusal.reason)
+        raise refusal from (None if refusal is exc else exc)
+    _deferred = None
 
 
 async def ensure_gee_initialized() -> None:
-    """Wrapper async para garantir que o GEE está inicializado."""
-    global _gee_initialized
-    if not _gee_initialized:
-        initialize_earth_engine()
-        _gee_initialized = True
+    """Conclui a conexão adiada na partida; sem adiamento, não faz nada."""
+    from app.core.gee_admission import GoogleAdmissionError
+
+    global _connection
+    if _deferred is None:
+        return
+    until, reason = _refused
+    remaining = until - time.monotonic()
+    if remaining > 0:
+        raise GoogleAdmissionError(remaining, reason)
+    with _connection_lock:
+        if _connection is None or _connection.done():
+            _connection = _connector.submit(_connect_deferred)
+        connection = _connection
+    # O cancelamento de um pedido não pode interromper a conexão que os demais aguardam.
+    await asyncio.shield(asyncio.wrap_future(connection))

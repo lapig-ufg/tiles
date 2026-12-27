@@ -134,7 +134,7 @@ def test_projeto_restrito_segue_identificado_durante_a_pausa(google):
         with pytest.raises(owner.OwnerFailure) as error:
             owner.compute(object(), who())
         assert (error.value.status, error.value.reason) == (429, "project_restricted")
-        assert error.value.retry_after > 60
+        assert 0 < error.value.retry_after <= 2
 
 
 @pytest.mark.parametrize("failure, status, reason", [

@@ -72,6 +72,16 @@ def client():
     return TestClient(app)
 
 
+def test_teste_de_visualizacao_conclui_a_conexao_adiada(maps, client, monkeypatch):
+    from app.core import gee_auth
+
+    monkeypatch.setattr(gee_auth, '_deferred', 'processo')
+    monkeypatch.setattr(gee_auth, '_refused', (float('inf'), 'project_restricted'))
+    response = preview(client, vis_param_name='tvi-ndvi', layer_type='sentinel2')
+    assert response.json()['status'] == 'error'
+    assert not maps
+
+
 def preview(client, **body):
     return client.post('/api/vis-params/test', json={'x': 2974, 'y': 4480, 'z': 13, **body})
 

@@ -250,3 +250,34 @@ async def test_redirect_nao_produz_chamada_fora_do_orcamento(coordinator, unused
     assert len(calls) == 1
     assert '/redirected' not in calls
     assert coordinator.redis.zcard('gee:{admission}:shared:rate') == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('background, recovers, expected', [
+    (False, True, 2), (False, False, 2), (True, True, 1)])
+async def test_download_recusado_pela_restricao_repete_uma_vez_na_inspecao(
+        monkeypatch, unused_tcp_port, background, recovers, expected):
+    from app.utils.http import http_get_bytes
+
+    admission = importlib.import_module('app.core.gee_admission')
+    monkeypatch.setattr(admission, 'PACE_BACKOFF_MS', 100)
+    controller = admission.RedisAdmission(
+        fakeredis.FakeRedis(decode_responses=True), admission.AdmissionLimits(wait_seconds=2))
+    monkeypatch.setattr(admission, 'get_admission_controller', lambda: controller)
+    calls = []
+
+    async def handle(request):
+        calls.append(request.path)
+        if len(calls) == 1 or not recovers:
+            return web.json_response({'error': {'message': 'Your project is in Restricted Mode.'}}, status=429)
+        return web.Response(body=b'PNG')
+
+    async with endpoint(handle, unused_tcp_port) as base:
+        request = http_get_bytes(base + '/tile', project='restricted', background=background)
+        if recovers and not background:
+            assert await request == b'PNG'
+        else:
+            with pytest.raises(admission.GoogleAdmissionError) as error:
+                await request
+            assert error.value.reason == 'project_restricted'
+    assert len(calls) == expected

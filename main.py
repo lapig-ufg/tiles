@@ -77,8 +77,8 @@ async def lifespan(app: FastAPI):
     # então cada processo adquire uma SA distinta via Redis.
     # Com gunicorn, o post_fork (gunicorn_conf.py) também inicializa —
     # o guard interno (_manager is not None) evita dupla inicialização.
-    from app.core.gee_auth import initialize_earth_engine
-    initialize_earth_engine()
+    from app.core.gee_auth import start_earth_engine
+    start_earth_engine()
 
     yield
     

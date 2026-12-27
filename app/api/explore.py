@@ -21,6 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.api import imagery, layers
 from app.core.config import logger
+from app.core.gee_admission import GoogleAdmissionError
+from app.core.gee_auth import ensure_gee_initialized
 from app.explore import images, owner, runner
 from app.modules import timeseries_expressions
 from app.modules.timeseries_data import parse_smoothing_method, series_response
@@ -61,7 +63,15 @@ class ExploreRoute(APIRoute):
         return guarded
 
 
-router = APIRouter(route_class=ExploreRoute, dependencies=[Depends(require_service)])
+async def _connected() -> None:
+    # As expressões só são montadas com o SDK iniciado, mesmo quando o cálculo usa a conta de quem pede.
+    try:
+        await ensure_gee_initialized()
+    except GoogleAdmissionError as exc:
+        raise owner.OwnerFailure(503, "service_busy", exc.retry_after) from None
+
+
+router = APIRouter(route_class=ExploreRoute, dependencies=[Depends(require_service), Depends(_connected)])
 
 Collection = Literal["s2_harmonized", "landsat"]
 

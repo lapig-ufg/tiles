@@ -43,6 +43,7 @@ from app.caller import FairSlots, current_caller, submit
 from app.core.circuit_breaker import get_ee_circuit_breaker
 from app.core.config import logger, settings
 from app.core.gee_admission import GoogleAdmissionError, call_gee, configured_share
+from app.core.gee_auth import ensure_gee_initialized
 from app.core.errors import generate_error_image, tile_error_response
 from app.core.tile_response import tile_png_response
 from app.core.metrics import observe_cache_hit
@@ -556,6 +557,7 @@ async def _serve_tile(layer: str,
                             retry_after=await breaker.seconds_until_retry(),
                         )
                     try:
+                        await ensure_gee_initialized()
                         geom = ee.Geometry.BBox(bbox["w"], bbox["s"], bbox["e"], bbox["n"])
                         if layer == "landsat":
                             collection = get_landsat_collection(year)

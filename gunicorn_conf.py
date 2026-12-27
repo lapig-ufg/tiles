@@ -13,10 +13,10 @@ keepalive = 5
 
 def post_fork(server, worker):
     """Chamado em cada worker após o fork. Inicializa GEE com SA do pool."""
-    from app.core.gee_auth import initialize_earth_engine
+    from app.core.gee_auth import start_earth_engine
 
     worker_id = f"{socket.gethostname()}-gunicorn-{worker.pid}"
-    initialize_earth_engine(worker_id)
+    start_earth_engine(worker_id)
 
 
 def worker_exit(server, worker):

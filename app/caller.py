@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import threading
+import time
 from collections import Counter
 from concurrent.futures import Executor, Future
 from contextlib import contextmanager
@@ -10,6 +11,8 @@ from contextvars import ContextVar, copy_context
 from dataclasses import dataclass
 
 _caller: ContextVar[str | None] = ContextVar('caller', default=None)
+# Momento em que o trabalho foi entregue a outra thread, anterior à espera por uma livre.
+asked_at: ContextVar[float | None] = ContextVar('asked_at', default=None)
 
 
 def current_caller() -> str | None:
@@ -29,7 +32,9 @@ def calling(subject: str | None):
 
 def submit(executor: Executor, function, *args) -> Future:
     """Executa em outra thread preservando o contexto, que ``Executor.submit`` descarta."""
-    return executor.submit(copy_context().run, function, *args)
+    context = copy_context()
+    context.run(asked_at.set, time.monotonic())
+    return executor.submit(context.run, function, *args)
 
 
 @dataclass(frozen=True)

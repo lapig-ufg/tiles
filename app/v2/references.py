@@ -189,7 +189,8 @@ def retry_delay(exc):
         status = exc.response.status_code if exc.response is not None else 503
         return 5 if status == 429 or status >= 500 else None
     if isinstance(exc, GoogleAdmissionError) and exc.reason in ("saturated", "cooldown", "rate", "concurrency",
-                                                                "local_queue", "coordinator_unavailable"):
+                                                                "local_queue", "coordinator_unavailable",
+                                                                "project_restricted"):
         return max(1, math.ceil(exc.retry_after))
     if isinstance(exc, OriginResponsePaused):
         header = exc.retry_after or "5"

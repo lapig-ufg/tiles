@@ -27,6 +27,7 @@ from app.core.circuit_breaker import get_ee_circuit_breaker
 from app.core.config import logger
 from app.core.errors import REASON_UNAVAILABLE, tile_error_response
 from app.core.gee_admission import GoogleAdmissionError, call_gee
+from app.core.gee_auth import ensure_gee_initialized
 from app.core.gee_pool import gee_retry
 from app.modules.bdc.encoding import Encoding, content_type, encode_tile
 from app.utils.http import EarthEngineRateLimitedError, http_get_bytes
@@ -292,6 +293,7 @@ async def tile_response(request, *, layer, x, y, z, lon, lat, half_window, vispa
             return _response(_transparent(), 'outside_window')
 
         async def build():
+            await ensure_gee_initialized()
             return await layers._run_ee_builder(
                 _thumbnail_url, layer, point.window, lon, lat, half_window, point.vis,
                 point.subject.get('dates'), point.subject.get('composite'), image_id)

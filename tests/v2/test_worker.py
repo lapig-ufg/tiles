@@ -243,6 +243,7 @@ def test_transient_origin_failures_are_retried():
 
     from botocore.exceptions import ClientError, EndpointConnectionError
 
+    from app.core.gee_admission import GoogleAdmissionError
     from app.v2.artifact_store import storage_failure, unavailable
 
     def http_error(status):
@@ -255,7 +256,8 @@ def test_transient_origin_failures_are_retried():
 
     transient = [storage_failure(EndpointConnectionError(endpoint_url="http://s3.test")),
                  storage_failure(s3_error(503)), ee.EEException("Too many concurrent aggregations"), http_error(503), http_error(429),
-                 httpx.RemoteProtocolError("closed"), requests.ConnectionError()]
+                 httpx.RemoteProtocolError("closed"), requests.ConnectionError(),
+                 GoogleAdmissionError(2, "project_restricted")]
     assert all(references.retry_delay(error) for error in transient)
     definitive = [unavailable(), storage_failure(s3_error(404)), storage_failure(s3_error(403)), http_error(404), HTTPException(422), HTTPException(503), ValueError()]
     assert not any(references.retry_delay(error) for error in definitive)

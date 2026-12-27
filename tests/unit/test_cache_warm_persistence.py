@@ -714,7 +714,7 @@ def test_offline_429_with_coordinator_failure_is_not_free_deferral(warming, monk
     coordinator = gee_admission.get_admission_controller()
     original = coordinator.redis.eval
     def unavailable_pause(script, *args):
-        if script == gee_admission._PAUSE:
+        if script == gee_admission._REFUSED:
             raise redis.ConnectionError('unavailable')
         return original(script, *args)
     monkeypatch.setattr(coordinator.redis, 'eval', unavailable_pause)

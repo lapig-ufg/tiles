@@ -52,6 +52,11 @@ gee_admission_rejected_total = Counter(
     labelnames=('operation', 'traffic', 'reason'),
 )
 
+gee_restricted_events_total = Counter(
+    'gee_restricted_events_total', 'Mudanças de ritmo dos projetos do Earth Engine em modo restrito',
+    labelnames=('event',),
+)
+
 
 # -- Métricas do pool de Service Accounts do GEE ------------------------------
 

@@ -148,7 +148,7 @@ def test_shorter_retry_after_does_not_shorten_shared_pause(admission, coordinato
     assert error.value.retry_after > 29
 
 
-def test_restricted_project_waits_without_affecting_other_projects(admission, coordinator):
+def test_restricted_project_slows_down_without_affecting_other_projects(admission, coordinator):
     first = coordinator.acquire(project='restricted')
     concurrent = coordinator.acquire(project='restricted')
     content = json.dumps({'error': {'message': 'Your project is in Restricted Mode.'}}).encode()
@@ -156,7 +156,7 @@ def test_restricted_project_waits_without_affecting_other_projects(admission, co
         with pytest.raises(admission.GoogleAdmissionError) as error:
             first.response(429, content=content)
         assert error.value.reason == 'project_restricted'
-        assert error.value.retry_after >= 900
+        assert error.value.retry_after == 2
         concurrent.response(429, '1')
     finally:
         first.release()
@@ -167,8 +167,10 @@ def test_restricted_project_waits_without_affecting_other_projects(admission, co
     assert error.value.reason == 'project_restricted'
     assert error.value.retry_after > 899
     other.acquire(project='healthy').release()
-    coordinator.redis.delete(coordinator._keys('restricted')[-1])
-    other.acquire(project='restricted').release()
+    with pytest.raises(admission.GoogleAdmissionError) as error:
+        other.acquire(project='restricted')
+    assert error.value.reason == 'project_restricted'
+    assert error.value.retry_after <= 2
 
 
 def test_unstructured_error_does_not_mark_project_restricted(admission, coordinator):
@@ -618,7 +620,7 @@ def test_coordinator_failure_after_http_429_retains_source_response(admission, c
     lease = coordinator.acquire()
     original = coordinator.redis.eval
     def unavailable_pause(script, *args):
-        if script == admission._PAUSE:
+        if script == admission._REFUSED:
             raise redis.ConnectionError('unavailable')
         return original(script, *args)
     monkeypatch.setattr(coordinator.redis, 'eval', unavailable_pause)
@@ -750,15 +752,14 @@ def test_pausa_da_cota_propria_fica_no_projeto(admission, coordinator):
     assert error.value.reason == 'cooldown'
 
 
-@pytest.mark.parametrize('reason', ['cooldown', 'project_restricted'])
-def test_cota_propria_recusa_a_pausa_sem_esperar_por_ela(admission, monkeypatch, reason):
+def test_cota_propria_recusa_a_pausa_sem_esperar_por_ela(admission, monkeypatch):
     client = fakeredis.FakeRedis(server=fakeredis.FakeServer(), decode_responses=True)
     coordinator = admission.RedisAdmission(client, admission.AdmissionLimits())
-    client.set(coordinator._keys('p', True)[-1], reason, px=3000)
+    client.set(coordinator._keys('p', True)[-1], 'cooldown', px=3000)
     slept = []
     monkeypatch.setattr(admission, 'time', SimpleNamespace(monotonic=time.monotonic, sleep=slept.append))
     with pytest.raises(admission.GoogleAdmissionError) as error:
         coordinator.acquire(project='p', own_quota=True)
-    assert error.value.reason == reason
+    assert error.value.reason == 'cooldown'
     assert 2 < error.value.retry_after <= 3
     assert not slept

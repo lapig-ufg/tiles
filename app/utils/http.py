@@ -8,7 +8,7 @@ import aiohttp
 from fastapi import HTTPException
 
 from app.core.config import logger, settings
-from app.core.gee_admission import async_google_request, project_from_url
+from app.core.gee_admission import GoogleAdmissionError, async_google_request, project_from_url
 
 
 class EarthEngineRateLimitedError(Exception):
@@ -45,6 +45,7 @@ async def http_get_bytes(
         raise ValueError('base_delay deve ser não negativo e finito')
     client_timeout = aiohttp.ClientTimeout(total=timeout)
     budget = project or project_from_url(url)
+    repeated = False
 
     for attempt in range(max_retries):
         try:
@@ -61,6 +62,12 @@ async def http_get_bytes(
                 raise EarthEngineRateLimitedError(
                     'Limite de chamadas ao Earth Engine excedido', retry_after=lease.retry_after,
                 )
+        except GoogleAdmissionError as exc:
+            # O projeto restrito volta a aceitar chamadas em segundos; só a recusa vinda do Google é repetida.
+            if (background or repeated or attempt == max_retries - 1
+                    or exc.http_status != 429 or exc.reason != 'project_restricted'):
+                raise
+            repeated = True
         except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
             if attempt == max_retries - 1:
                 raise HTTPException(503, 'Serviço do Earth Engine indisponível') from exc

@@ -29,6 +29,7 @@ from app.core.config import logger, settings
 from app.core.errors import tile_error_response
 from app.core.tile_response import tile_png_response
 from app.core.gee_admission import GoogleAdmissionError
+from app.core.gee_auth import ensure_gee_initialized
 from app.core.metrics import observe_cache_hit
 from app.middleware.rate_limiter import limit_imagery
 from app.core.gee_pool import gee_retry
@@ -425,8 +426,9 @@ async def catalog(
     observe_cache_hit(layer="imagery", type_="catalog_miss")
 
     # EE query
-    region = _point_to_region(lat, lon, bufferMeters)
     try:
+        await ensure_gee_initialized()
+        region = _point_to_region(lat, lon, bufferMeters)
         if layer == "s2_harmonized":
             raw = await _list_s2_catalog(
                 region, start, end, sort, maxCloud, limit, offset,
@@ -518,6 +520,7 @@ async def image_tile(
 
         if expired:
             try:
+                await ensure_gee_initialized()
                 if layer == "s2_harmonized":
                     vis = await _vis_param_for_s2(visparam)
                     layer_url = await asyncio.wrap_future(submit(ee_executor, _create_s2_image_layer_sync, imageId, vis))

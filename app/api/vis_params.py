@@ -361,6 +361,7 @@ async def test_vis_params(request: VisParamTestRequest):
     """
     try:
         import ee
+        from app.core.gee_auth import ensure_gee_initialized
         from app.api.imagery import (
             LANDSAT_CLOUD_PROP, S2_CLOUD_PROP, landsat_scene_image, s2_scene_image,
         )
@@ -386,6 +387,7 @@ async def test_vis_params(request: VisParamTestRequest):
             entry = {"visparam": normalize_visualization(request.vis_params)}
         
         vis_dict = entry["visparam"]
+        await ensure_gee_initialized()
         center = ee.Geometry.Point(_tile_center(request.x, request.y, request.z))
         scene = (ee.ImageCollection(collection_id).filterBounds(center)
                  .sort(LANDSAT_CLOUD_PROP if landsat else S2_CLOUD_PROP).first())

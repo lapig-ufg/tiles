@@ -376,7 +376,7 @@ Resposta: `{"url": "https://earthengine.googleapis.com/v1/projects/p/maps/m/tile
 | Projeto não registrado no Earth Engine | 422 | `project_not_registered` |
 | Conta sem permissão no projeto | 422 | `project_permission_denied` |
 | Projeto inexistente ou apagado | 422 | `project_not_found` |
-| Cota do projeto ou modo restrito | 429, com `Retry-After` | `quota_exceeded` ou `project_restricted` |
+| Cota do projeto ou modo restrito | 429, com `Retry-After` (de 1 a 60 segundos no modo restrito, salvo espera maior pedida pelo Google) | `quota_exceeded` ou `project_restricted` |
 | Cena inexistente | 404 | `image_not_found` |
 | Pedido inválido | 400 ou 404 | sem motivo |
 | Outra recusa do Google | 502 | `computation_failed` |
