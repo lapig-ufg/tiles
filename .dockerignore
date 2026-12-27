@@ -12,6 +12,10 @@ cache/
 k3s/
 tests/
 config/
+docker/
+docker-compose*.yml
+DEPLOY-PROD.md
+scripts/*conferir-imagem.sh
 .github/
 tiles-edge/
 docs/

@@ -55,7 +55,14 @@ jobs:
       - uses: docker/build-push-action@v5
         with:
           context: tiles-edge
-          push: true
+          load: true
           tags: |
             lapig/tiles-edge:prod_${{ github.sha }}
             lapig/tiles-edge:prod_latest
+      # O repositório de imagens é público: nada é enviado antes desta conferência.
+      - name: Conferir se a imagem pode ser pública
+        run: bash scripts/conferir-imagem.sh "lapig/tiles-edge:prod_$GITHUB_SHA"
+      - name: Publicar a imagem
+        run: |
+          docker push "lapig/tiles-edge:prod_$GITHUB_SHA"
+          docker push lapig/tiles-edge:prod_latest

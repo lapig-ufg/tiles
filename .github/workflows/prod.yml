@@ -36,6 +36,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Testar a conferência das imagens públicas
+        run: bash scripts/test-conferir-imagem.sh
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -109,12 +112,12 @@ jobs:
           username: lapig
           password: ${{ secrets.DOCKERHUB_PASS }}
 
-      - name: Build and push Docker image
+      - name: Build Docker image
         uses: docker/build-push-action@v5
         with:
           context: .
           file: docker/${{ env.DOCKER_PATH }}/Dockerfile
-          push: true
+          load: true
           tags: lapig/${{ env.APPLICATION_NAME }}:${{ env.DOCKER_PATH }}_${{ env.LAST_COMMIT_HASH }}
           cache-from: type=registry,ref=lapig/${{ env.APPLICATION_NAME }}:${{ env.DOCKER_PATH }}_latest
           cache-to: type=inline
@@ -148,8 +151,13 @@ jobs:
               channel.close()
           '
 
-      - name: Publish verified image as latest
+      # O repositório de imagens é público: nada é enviado antes desta conferência.
+      - name: Conferir se a imagem pode ser pública
+        run: bash scripts/conferir-imagem.sh "lapig/$APPLICATION_NAME:${DOCKER_PATH}_$LAST_COMMIT_HASH"
+
+      - name: Publish verified image
         run: |
+          docker push "lapig/$APPLICATION_NAME:${DOCKER_PATH}_$LAST_COMMIT_HASH"
           docker buildx imagetools create \
             --tag "lapig/$APPLICATION_NAME:${DOCKER_PATH}_latest" \
             "lapig/$APPLICATION_NAME:${DOCKER_PATH}_$LAST_COMMIT_HASH"

@@ -1,8 +1,10 @@
 from pathlib import Path
 
+import pytest
 import yaml
 
-WORKFLOW = Path(__file__).resolve().parents[2] / '.github/workflows/prod.yml'
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW = ROOT / '.github/workflows/prod.yml'
 
 
 def test_imagem_so_e_publicada_depois_dos_testes():
@@ -27,3 +29,19 @@ def test_v2_usa_as_mesmas_versoes_do_servico_principal():
     direct = {name.split('[')[0].lower(): version for name, version in versions('requirements-v2.txt').items()}
     assert {name: main.get(name) for name in locked} == locked
     assert {name: locked.get(name) for name in direct} == direct
+
+
+@pytest.mark.parametrize('workflow, job', [('prod.yml', 'build'), ('tiles-edge.yml', 'image')])
+def test_imagem_publica_e_conferida_antes_do_envio(workflow, job):
+    steps = yaml.safe_load((ROOT / '.github/workflows' / workflow).read_text())['jobs'][job]['steps']
+    build = next(i for i, step in enumerate(steps) if 'build-push-action' in step.get('uses', ''))
+    check = next(i for i, step in enumerate(steps) if 'scripts/conferir-imagem.sh' in step.get('run', ''))
+    sends = [i for i, step in enumerate(steps)
+             if 'docker push' in step.get('run', '') or 'imagetools create' in step.get('run', '')]
+    assert steps[build]['with'].get('load') is True and 'push' not in steps[build]['with']
+    assert build < check < min(sends)
+
+
+def test_imagem_nao_leva_arquivos_de_implantacao():
+    ignored = (ROOT / '.dockerignore').read_text().splitlines()
+    assert {'docker/', 'docker-compose*.yml', 'DEPLOY-PROD.md', 'scripts/*conferir-imagem.sh'} <= set(ignored)
