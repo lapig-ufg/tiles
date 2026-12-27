@@ -81,10 +81,10 @@ docker build -t tiles-edge .
    liberou ou cuja permissão não chegou a tempo.
 
 Se o proxy do TVI for o nginx, e não o Traefik, retire da composição os rótulos do
-roteador `tiles-edge` (mantenha os de `tiles-edge-v2` e os do serviço) e use o bloco
-indicado em `nginx/nginx.conf`, no repositório da API do TVI. O nginx precisa estar em uma das redes da
-stack, onde o serviço responde por `tiles-edge`. Ele devolve o tráfego à API sozinho quando o
-tiles-edge cai.
+roteador `tiles-edge` (mantenha os de `tiles-edge-v2` e os do serviço) e aponte para ele a
+variável `TVI_IMAGES_SERVER` do serviço `tvi-web`, no repositório `tvi-app`. O nginx precisa
+estar em uma das redes da stack, onde o serviço responde por `tiles-edge`. Ele devolve o tráfego à
+API sozinho quando o tiles-edge cai.
 
 A API do TVI continua com `TRUST_PROXY_HOPS` igual ao número de proxies **sem contar** o tiles-edge: ele
 repassa os cabeçalhos do cliente como os recebeu.
