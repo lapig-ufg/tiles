@@ -26,10 +26,15 @@ def resolved(environment, variables):
 def test_entrada_recebe_as_variaveis_da_v2_com_os_padroes_do_codigo():
     environment = stack()['services']['tile']['environment']
     assert asdict(GatewayConfig.from_env(resolved(environment, {}))) == asdict(GatewayConfig.from_env({}))
-    chosen = {'TILES_V1_PUBLIC': 'false', 'TILES_V2_CLIENTS': 'tvi-app,tvi-api-tiles',
-              'TILES_V2_SERVICE_CLIENTS': 'tvi-api-tiles', 'TILES_V2_AUDIENCES': 'imagery-v2-api'}
+    chosen = {'TILES_V1_PUBLIC': 'false', 'TILES_V2_CLIENTS': 'tvi-app,tvi-sa',
+              'TILES_V2_SERVICE_CLIENTS': 'tvi-sa', 'TILES_V2_AUDIENCES': 'imagery-v2-api'}
     assert asdict(GatewayConfig.from_env(resolved(environment, chosen))) == asdict(GatewayConfig.from_env(chosen))
     assert set(chosen) <= set(environment)
+
+
+def test_conta_de_servico_do_tvi_e_aceita_sem_configuracao_extra():
+    config = GatewayConfig.from_env({})
+    assert 'tvi-sa' in config.clients and 'tvi-sa' in config.services
 
 
 def test_entrada_recebe_a_quantidade_de_threads_da_exploracao():
@@ -42,7 +47,7 @@ def test_pre_aquecimento_recebe_o_endereco_e_o_client_da_tvi_api():
     services = stack()['services']
     for name in WARMING:
         environment = resolved(services[name]['environment'], {})
-        assert environment['TVI_API_URL'] == '' and environment['TILES_KEYCLOAK_CLIENT_ID'] == 'tiles-api'
+        assert environment['TVI_API_URL'] == '' and environment['TILES_KEYCLOAK_CLIENT_ID'] == 'tiles-sa'
         assert 'TILES_KEYCLOAK_CLIENT_SECRET' not in environment
 
 

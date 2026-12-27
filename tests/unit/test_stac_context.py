@@ -10,7 +10,7 @@ from app.modules.stac import access, service
 from app.modules.stac.errors import Deferred, Prepare
 from app.v2.gateway import Principal
 
-SERVICE = Principal('tvi-api-tiles', 'conta', False, True)
+SERVICE = Principal('tvi-sa', 'conta', False, True)
 CONTEXT = {
     'layer': 'landsat', 'x': 2975, 'y': 4481, 'z': 13, 'year': 2020, 'period': 'DRY',
     'visparam': 'landsat-tvi-false', 'stac_mode': 'calibrated',

@@ -66,8 +66,8 @@ class GatewayConfig:
         if public not in ("true", "false"):
             raise ValueError("TILES_V1_PUBLIC deve ser true ou false")
         return cls(
-            clients=_names(source.get("TILES_V2_CLIENTS", "tvi-app,tvi-api")),
-            services=_names(source.get("TILES_V2_SERVICE_CLIENTS", "tvi-api")),
+            clients=_names(source.get("TILES_V2_CLIENTS", "tvi-app,tvi-api,tvi-sa")),
+            services=_names(source.get("TILES_V2_SERVICE_CLIENTS", "tvi-api,tvi-sa")),
             audiences=_names(source.get("TILES_V2_AUDIENCES", "tvi-api,imagery-v2-api")),
             v1_public=public == "true",
         )

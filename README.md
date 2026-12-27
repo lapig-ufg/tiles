@@ -109,11 +109,11 @@ Toda rota de `/api/...` tem equivalente em `/api/v2/...`, inclusive as imagens, 
 
 | Variável | Descrição | Valor Padrão |
 |----------|-----------|---------------|
-| **TILES_V2_CLIENTS** | Clients (`azp`) aceitos na V2 | `tvi-app,tvi-api` |
-| **TILES_V2_SERVICE_CLIENTS** | Clients cuja conta de serviço pode enfileirar seleções do BDC e séries STAC e usar as rotas de exploração (`POST`) | `tvi-api` |
+| **TILES_V2_CLIENTS** | Clients (`azp`) aceitos na V2 | `tvi-app,tvi-api,tvi-sa` |
+| **TILES_V2_SERVICE_CLIENTS** | Clients cuja conta de serviço pode enfileirar seleções do BDC e séries STAC e usar as rotas de exploração (`POST`) | `tvi-api,tvi-sa` |
 | **TILES_V2_AUDIENCES** | Audiências aceitas (`aud`) | `tvi-api,imagery-v2-api` |
 | **TILES_V1_PUBLIC** | `false` fecha a V1 e a documentação; restam `/health/light` e `/metrics` | `true` |
-| **TILES_KEYCLOAK_CLIENT_ID** | Client confidencial usado pelo tiles ao chamar a `tvi-api` | `tiles-api` |
+| **TILES_KEYCLOAK_CLIENT_ID** | Client confidencial usado pelo tiles ao chamar a `tvi-api` | `tiles-sa` |
 | **TILES_KEYCLOAK_CLIENT_SECRET** | Segredo desse client; aceita o sufixo `_FILE` | - |
 
 Na implantação em Swarm, `prod.compose.yml` repassa aos contêineres as variáveis definidas no ambiente de quem executa `docker stack deploy`, além de `TVI_API_URL`. O segredo do client vai por Docker secret: crie-o no Swarm, informe o nome em `TILES_KEYCLOAK_SECRET_NAME` e aplique também o arquivo `prod.tvi.compose.yml`:
@@ -132,7 +132,7 @@ S3_ACCESS_KEY='${S3_ACCESS_KEY:?}' S3_SECRET_KEY='${S3_SECRET_KEY:?}' FLOWER_BAS
 
 No arquivo gerado, as três credenciais ficam só por referência, e a implantação é recusada quando uma delas falta no ambiente do executor. As demais variáveis são gravadas com o valor que tiverem nesse momento: defini-las antes de gerar o arquivo.
 
-Para que a `tvi-api` não apresente ao tiles a mesma conta de serviço com que administra usuários no Keycloak, ela pode usar um client próprio (`tvi-api-tiles`, só com a audiência `imagery-v2-api`): acrescente-o a `TILES_V2_CLIENTS` e a `TILES_V2_SERVICE_CLIENTS` e, depois de configurá-lo na `tvi-api`, retire `tvi-api` das duas listas.
+Para que a `tvi-api` não apresente ao tiles a mesma conta de serviço com que administra usuários no Keycloak, ela usa um client próprio (`tvi-sa`, só com a audiência `imagery-v2-api`), já incluído nos padrões de `TILES_V2_CLIENTS` e `TILES_V2_SERVICE_CLIENTS`. Depois de configurá-lo na `tvi-api`, retire `tvi-api` das duas listas.
 
 A entrada reconhece a conta de serviço pelo `preferred_username` (`service-account-<client>`), do escopo `profile`; na falta dele, pelo `client_id` que o Keycloak grava nos tokens de `client_credentials`. O client precisa emitir um dos dois; caso contrário, os `POST` de serviço respondem 403 e todas as chamadas da plataforma dividem a cota de uma única pessoa.
 
