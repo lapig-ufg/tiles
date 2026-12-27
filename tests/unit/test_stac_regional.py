@@ -130,6 +130,45 @@ def test_metadados_so_em_xml_na_origem(cache):
         catalog.json(AZURE + 'outro_MTL.json')
 
 
+def test_cena_inexistente_na_origem_nao_prende_o_preparo(cache, monkeypatch):
+    from app.modules.stac import catalog as source
+    from app.modules.stac.admission import Spacing
+    from app.modules.stac.catalog import ADAPTIVE, AZURE, verified
+    from app.modules.stac.errors import Missing
+    from app.modules.stac.storage import CatalogCache
+
+    monkeypatch.setattr(source, '_signed', lambda transport, url: url)
+    scenes = [{'revision': name, 'assets': {'mtl.json': f'{AZURE}{name}_MTL.json'}}
+              for name in ('inexistente', 'disponivel')]
+    requested = []
+
+    class OneRequestPerRun:
+        def __init__(self):
+            self.used = False
+
+        def json(self, url):
+            if self.used:
+                raise Spacing(2)
+            self.used = True
+            requested.append(url.removeprefix(AZURE))
+            if 'inexistente' in url:
+                raise Missing()
+            return {'LANDSAT_METADATA_FILE': {'PRODUCT_CONTENTS': {'LANDSAT_PRODUCT_ID': 'disponivel'}}}
+
+    # O preparo é interrompido a cada pedido pelo intervalo mínimo entre chamadas à origem.
+    for _ in range(6):
+        catalog = CatalogCache(OneRequestPerRun(), cache.redis)
+        try:
+            found = next(verified(catalog, scenes, {'version': ADAPTIVE}))
+            break
+        except Spacing:
+            continue
+    else:
+        pytest.fail(f'O preparo não avançou: {requested}')
+    assert found['revision'] == 'disponivel'
+    assert requested == ['inexistente_MTL.json', 'inexistente_MTL.xml', 'disponivel_MTL.json']
+
+
 def test_regional_deduplication_and_publication_failure(client, store, monkeypatch):
     from app.tasks.cache_operations import prepare_stac_region
 

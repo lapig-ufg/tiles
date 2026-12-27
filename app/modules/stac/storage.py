@@ -85,23 +85,23 @@ class CatalogCache:
         return self.json(url, sign=sign)
 
     def _landsat_metadata(self, url, key, sign):
-        """A Planetary Computer guarda parte das cenas de 2021 a 2023 sem o MTL.json, só com o MTL.xml.
+        """A Planetary Computer guarda parte das cenas de 2021 a 2023 só com o MTL.xml, e outras nem isso.
 
-        A ausência fica registrada: a cota pode adiar o segundo pedido, e a tentativa seguinte
-        precisa partir do XML para avançar.
+        Cada ausência fica registrada: a cota interrompe o preparo entre um pedido e outro, e a
+        tentativa seguinte precisa partir do ponto em que a anterior parou para avançar.
         """
-        def read(address):
-            return self.transport.json(sign(self, address) if sign else address)
-
-        absent = key + ':xml'
-        if not self.redis.exists(absent):
+        for extension in ('json', 'xml'):
+            absent = f'{key}:{extension}'
+            if self.redis.exists(absent):
+                continue
+            address = f"{url.removesuffix('json')}{extension}"
             try:
-                return read(url)
+                return self.transport.json(sign(self, address) if sign else address)
             except Missing:
                 if not url.startswith(AZURE):
                     raise
                 self.redis.set(absent, 1, ex=86400)
-        return read(url.removesuffix('.json') + '.xml')
+        raise Missing()
 
     def json(self, url, params=None, headers=None, *, sign=None):
         target = urlsplit(url)
