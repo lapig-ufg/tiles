@@ -3,7 +3,6 @@ from unittest.mock import MagicMock, patch
 
 import app.tasks.cache_operations as ops
 
-CRED = {"access_token": "at", "project_id": "p", "expires_at": 9999999999999}
 DATES = {"dtStart": "2020-01-01", "dtEnd": "2020-12-31"}
 PALETTE = ["#a52a2a", "#006837"]
 
@@ -32,17 +31,6 @@ def _pool_getmapid(captured):
     return fake
 
 
-def test_warm_s2_ndvi_com_credencial_envia_banda_derivada_e_paleta():
-    with patch.object(ops, "resolve_s2_config_sync", return_value=_s2_config()), \
-         patch.object(ops, "get_campaign_token", return_value=CRED), \
-         patch.object(ops, "create_map_with_credential",
-                      return_value="https://ee/s2/{z}/{x}/{y}") as mock_create:
-        url = ops._warm_create_s2_url(MagicMock(), DATES, "tvi-ndvi", tvi_campaign_id="c1")
-    assert url == "https://ee/s2/{z}/{x}/{y}"
-    _, vis, _ = mock_create.call_args.args
-    assert vis == {"bands": ["NDVI"], "min": "-0.2", "max": "0.9", "palette": PALETTE}
-
-
 def test_warm_s2_ndvi_pelo_pool_envia_banda_derivada():
     captured = {}
     with patch.object(ops, "resolve_s2_config_sync", return_value=_s2_config()), \
@@ -66,13 +54,3 @@ def test_warm_landsat_ndvi_pelo_pool_preserva_faixa_e_envia_banda_derivada():
     assert captured["max"] == "0.9"
     assert captured["palette"] == PALETTE
     assert "index" not in captured
-
-
-def test_warm_landsat_ndvi_com_credencial_envia_banda_derivada():
-    with patch.object(ops, "resolve_landsat_config_sync", return_value=_landsat_config()), \
-         patch.object(ops, "get_campaign_token", return_value=CRED), \
-         patch.object(ops, "create_map_with_credential",
-                      return_value="https://ee/tpl/{z}/{x}/{y}") as mock_create:
-        ops._warm_create_landsat_url(MagicMock(), DATES, "landsat-tvi-ndvi", "MOSAIC", tvi_campaign_id="c1")
-    _, vis, _ = mock_create.call_args.args
-    assert vis == {"bands": ["NDVI"], "min": "-0.2", "max": "0.9", "palette": PALETTE}

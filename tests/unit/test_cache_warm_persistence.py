@@ -304,56 +304,6 @@ def test_sync_lock_renews_and_bounds_contention(warming):
         assert time.monotonic() - started < .2
 
 
-def test_campaign_map_keeps_credentials_and_separate_url_namespace(warming, monkeypatch):
-    import requests
-    from app.core import tvi_token
-
-    tvi_token.clear_cache()
-    monkeypatch.setattr(tvi_token, 'settings', SimpleNamespace(
-        TVI_API_URL='https://tvi.invalid', TILES_KEYCLOAK_CLIENT_ID='tiles-test',
-    ))
-    warming.redis.set('meta:' + PATH, orjson.dumps({
-        'url': 'https://earthengine.googleapis.com/public/{z}/{x}/{y}',
-        'date': datetime.now().isoformat(),
-    }))
-    map_headers = []
-
-    class Reply:
-        status_code = 200
-        headers = {}
-
-        def __init__(self, payload):
-            self.payload = payload
-
-        def json(self):
-            return self.payload
-
-        def raise_for_status(self):
-            pass
-
-    def post(url, **kwargs):
-        if url.endswith('/protocol/openid-connect/token'):
-            return Reply({'access_token': 'service-token', 'expires_in': 300})
-        if url.startswith('https://tvi.invalid/'):
-            assert kwargs['headers'] == {'Authorization': 'Bearer service-token'}
-            assert kwargs['json'] == {'campaignId': 'campaign-test'}
-            return Reply({'accessToken': 'campaign-token', 'projectId': 'campaign-project',
-                          'expiresAt': (time.time() + 3600) * 1000})
-        map_headers.append(kwargs['headers'])
-        assert warming.redis.get('lock:url:tvi:campaign-test:' + PATH) is not None
-        return Reply({'name': 'projects/campaign-project/maps/campaign-map'})
-
-    monkeypatch.setattr(requests, 'post', post)
-    assert warm(warming, tvi_campaign_id='campaign-test')['status'] == 'cached'
-    assert map_headers == [{'Authorization': 'Bearer campaign-token',
-                            'X-Goog-User-Project': 'campaign-project'}]
-    assert warming.maps == []
-    assert '/projects/campaign-project/maps/' in warming.downloads[0]
-    assert warming.redis.get('meta:tvi:campaign-test:' + PATH) is not None
-    assert b'/public/' in warming.redis.get('meta:' + PATH)
-    assert warming.redis.zcard('gee:{admission}:shared:rate_bg') == 2
-
-
 def test_url_creation_rechecks_shared_lock_for_distinct_pngs(warming, monkeypatch):
     import ee
 

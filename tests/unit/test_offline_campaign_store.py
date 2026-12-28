@@ -97,7 +97,7 @@ def test_gee_manifest_preparation_continues_without_google_delay(store, monkeypa
 def test_error_exhaustion_is_not_absence_of_data_or_completion(store):
     from app.cache.offline_campaign import failure_state
     assert failure_state('invalid_tile', 5)['state'] == 'blocked'
-    assert failure_state('gee_credential_denied', 1)['state'] == 'blocked'
+    assert failure_state('bdc_selection_failed', 1)['state'] == 'blocked'
     retry = failure_state('quota', 1, retry_after=300)
     assert retry['state'] == 'retry_wait'
     assert retry['delay'] >= 300

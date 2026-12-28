@@ -25,10 +25,7 @@ def sentinel_catalog(catalog, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('indexed', [False, True])
-@pytest.mark.parametrize('campaign', [None, 'campaign'])
-async def test_s2_worker_matches_api_expression_and_visual_payload_from_mongo(
-    sentinel_catalog, monkeypatch, indexed, campaign,
-):
+async def test_s2_worker_matches_api_expression_and_visual_payload_from_mongo(sentinel_catalog, monkeypatch, indexed):
     state = sentinel_catalog
     if indexed:
         state.document['vis_params'].update({
@@ -50,15 +47,8 @@ async def test_s2_worker_matches_api_expression_and_visual_payload_from_mongo(
     monkeypatch.setattr(module, 'get_database', lambda: SimpleNamespace(vis_params=Collection()))
     monkeypatch.setattr(module, 'vis_params_manager', module.VisParamsManager())
     api_config = (await module.get_visparams_dict())['tvi-custom']
-    monkeypatch.setattr(state.worker, 'get_campaign_token', lambda campaign: {'project_id': 'project'})
-
-    def credential_map(image, parameters, credential, **kwargs):
-        state.payloads.append({'image': image.tree, **copy.deepcopy(parameters)})
-        return 'https://example.test/map'
-
-    monkeypatch.setattr(state.worker, 'create_map_with_credential', credential_map)
     state.layers._create_s2_layer_sync('geometry', DATES, api_config)
-    state.worker._warm_create_s2_url('geometry', DATES, 'tvi-custom', campaign)
+    state.worker._warm_create_s2_url('geometry', DATES, 'tvi-custom')
     assert state.payloads[0] == state.payloads[1]
     assert state.payloads[1]['bands'] == (['NDVI'] if indexed else ['NIR', 'RED'])
     assert state.payloads[1]['min'] == ('-0.2' if indexed else '0.1,0.2')

@@ -27,12 +27,6 @@ x-stac: &stac
     {"earth":{"window_seconds":3600,"requests":30,"bytes":15728640,"rpm":15,"concurrency":2,"bytes_per_second":1048576},
     "microsoft":{"window_seconds":3600,"requests":60,"bytes":41943040,"rpm":24,"concurrency":2,"bytes_per_second":2097152}}
 
-# Credencial com que o pré-aquecimento pede à tvi-api o token do Earth Engine da campanha.
-# O segredo do client entra por Docker secret, com prod.tvi.compose.yml.
-x-tvi: &tvi
-  TVI_API_URL: ${TVI_API_URL:-}
-  TILES_KEYCLOAK_CLIENT_ID: ${TILES_KEYCLOAK_CLIENT_ID:-tiles-sa}
-
 x-google-budget: &google-budget
   GEE_ADMISSION_MAX_CONCURRENT: ${GEE_ADMISSION_MAX_CONCURRENT:-20}
   GEE_ADMISSION_RATE_PER_SECOND: ${GEE_ADMISSION_RATE_PER_SECOND:-50}
@@ -48,7 +42,7 @@ x-google-budget: &google-budget
   CACHE_MAX_PENDING_BYTES: ${CACHE_MAX_PENDING_BYTES:-67108864}
 
 x-common-celery-env: &common-celery-env
-  <<: [*google-budget, *stac, *tvi]
+  <<: [*google-budget, *stac]
   GEE_SA_DIRECTORY: /app/.service-accounts/
   LIFESPAN_URL: "24"
   LOG_LEVEL: WARNING
@@ -67,7 +61,7 @@ x-common-celery-env: &common-celery-env
   MONGODB_DB: tvi
 
 x-common-tile-env: &common-tile-env
-  <<: [*google-budget, *stac, *tvi]
+  <<: [*google-budget, *stac]
   TILES_V1_PUBLIC: "${TILES_V1_PUBLIC:-true}"
   TILES_V2_CLIENTS: ${TILES_V2_CLIENTS:-tvi-app,tvi-api,tvi-sa}
   TILES_V2_SERVICE_CLIENTS: ${TILES_V2_SERVICE_CLIENTS:-tvi-api,tvi-sa}

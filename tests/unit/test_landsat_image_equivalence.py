@@ -129,8 +129,7 @@ def test_empty_composite_mode_matches_the_api_default(expression_recorder, mode)
 
 
 @pytest.mark.parametrize('indexed', [False, True])
-@pytest.mark.parametrize('campaign', [None, 'campaign'])
-def test_worker_preserves_api_visual_payload_without_mutating_catalog(expression_recorder, monkeypatch, indexed, campaign):
+def test_worker_preserves_api_visual_payload_without_mutating_catalog(expression_recorder, monkeypatch, indexed):
     layers, worker, captured = expression_recorder
     vis = {'bands': ['SR_B5', 'SR_B4'], 'min': [-0.2], 'max': [0.9], 'gamma': [1.2]}
     if indexed:
@@ -140,12 +139,7 @@ def test_worker_preserves_api_visual_payload_without_mutating_catalog(expression
     hardcoded = importlib.import_module('app.visualization.visParam')
     monkeypatch.setattr(hardcoded, 'get_landsat_vis_params', lambda *args: vis)
     monkeypatch.setattr(worker, 'resolve_landsat_config_sync', lambda *args: (COLLECTION, vis))
-    monkeypatch.setattr(worker, 'get_campaign_token', lambda campaign: {'project_id': 'project'})
-    def credential_map(image, parameters, credential, **kwargs):
-        captured.append({'image': image.tree, **copy.deepcopy(parameters)})
-        return 'https://example.test/map'
-    monkeypatch.setattr(worker, 'create_map_with_credential', credential_map)
     layers._create_landsat_layer_with_params('geometry', DATES, vis, 'MOSAIC')
-    worker._warm_create_landsat_url('geometry', DATES, 'landsat-tvi-false', 'MOSAIC', campaign)
+    worker._warm_create_landsat_url('geometry', DATES, 'landsat-tvi-false', 'MOSAIC')
     assert captured[0] == captured[1]
     assert vis == original

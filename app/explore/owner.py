@@ -11,9 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import logger
 from app.core.gee_admission import GoogleAdmissionError, google_request
-from app.utils.ee_maps import _VIS_KEYS
 
 _EE_BASE = "https://earthengine.googleapis.com/v1"
+_VIS_KEYS = ("bands", "min", "max", "gamma", "palette", "opacity")
 _TIMEOUT_SECONDS = 90
 _BUSY_SECONDS = 2
 

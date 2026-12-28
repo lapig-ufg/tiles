@@ -113,24 +113,10 @@ Toda rota de `/api/...` tem equivalente em `/api/v2/...`, inclusive as imagens, 
 | **TILES_V2_SERVICE_CLIENTS** | Clients cuja conta de serviço pode enfileirar seleções do BDC e séries STAC e usar as rotas de exploração (`POST`) | `tvi-api,tvi-sa` |
 | **TILES_V2_AUDIENCES** | Audiências aceitas (`aud`) | `tvi-api,imagery-v2-api` |
 | **TILES_V1_PUBLIC** | `false` fecha a V1 e a documentação; restam `/health/light` e `/metrics` | `true` |
-| **TILES_KEYCLOAK_CLIENT_ID** | Client confidencial usado pelo tiles ao chamar a `tvi-api` | `tiles-sa` |
-| **TILES_KEYCLOAK_CLIENT_SECRET** | Segredo desse client; aceita o sufixo `_FILE` | - |
 
-Na implantação em Swarm, `prod.compose.yml` repassa aos contêineres as variáveis definidas no ambiente de quem executa `docker stack deploy`, além de `TVI_API_URL`. O segredo do client vai por Docker secret: crie-o no Swarm, informe o nome em `TILES_KEYCLOAK_SECRET_NAME` e aplique também o arquivo `prod.tvi.compose.yml`:
+Na implantação em Swarm, `prod.compose.yml` repassa aos contêineres as variáveis definidas no ambiente de quem executa `docker stack deploy`. O envio ao `main` também implanta: `.github/workflows/prod.yml` publica a imagem, e o `zelador` reaplica no servidor esse mesmo arquivo.
 
-```bash
-docker stack deploy -c prod.compose.yml -c prod.tvi.compose.yml prod_tiles --with-registry-auth
-```
-
-Uma implantação posterior sem o segundo arquivo retira o segredo dos workers.
-
-O envio ao `main` também implanta: `.github/workflows/prod.yml` publica a imagem, e o `zelador` reaplica no servidor um único arquivo, o `prod.compose.yml`. Para que essa rotina mantenha o segredo, colocar no lugar dele a junção dos dois:
-
-```bash
-S3_ACCESS_KEY='${S3_ACCESS_KEY:?}' S3_SECRET_KEY='${S3_SECRET_KEY:?}' FLOWER_BASIC_AUTH='${FLOWER_BASIC_AUTH:?}' docker stack config -c prod.compose.yml -c prod.tvi.compose.yml > prod.servidor.yml
-```
-
-No arquivo gerado, as três credenciais ficam só por referência, e a implantação é recusada quando uma delas falta no ambiente do executor. As demais variáveis são gravadas com o valor que tiverem nesse momento: defini-las antes de gerar o arquivo.
+O tiles não guarda nem busca credencial de usuário. Nas campanhas do TVI geradas na conta Google de quem responde por elas, a `tvi-api` envia o acesso temporário, só de leitura, no corpo de cada pedido às rotas `POST /api/v2/campaign/...`; os pedidos de cache que nomeiam uma campanha do TVI (`tvi_campaign_id`) são recusados com 422.
 
 Para que a `tvi-api` não apresente ao tiles a mesma conta de serviço com que administra usuários no Keycloak, ela usa um client próprio (`tvi-sa`, só com a audiência `imagery-v2-api`), já incluído nos padrões de `TILES_V2_CLIENTS` e `TILES_V2_SERVICE_CLIENTS`. Depois de configurá-lo na `tvi-api`, retire `tvi-api` das duas listas.
 
