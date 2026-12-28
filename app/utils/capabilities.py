@@ -178,7 +178,7 @@ class CapabilitiesProvider:
                     "collections": [],
                     "vis_params": {},
                     "metadata": {
-                        "last_updated": datetime.utcnow().isoformat(),
+                        "last_updated": datetime.now().isoformat(),
                         "version": "2.0"
                     }
                 }
@@ -315,7 +315,7 @@ class CapabilitiesProvider:
                 }
             ],
             "metadata": {
-                "last_updated": datetime.utcnow().isoformat(),
+                "last_updated": datetime.now().isoformat(),
                 "version": "1.0",
                 "source": "hardcoded"
             }
