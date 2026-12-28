@@ -33,7 +33,10 @@ READ = {
 # participação na campanha, o que um usuário com o próprio token contornaria chamando daqui; a de
 # presença consulta o cache em lote para ela.
 EXPLORE = r"explore/(map|scenes|series)"
-SERVICE = {"POST": re.compile(r"layers/stac/(series|tile)/context|bdc/selection-jobs|cache/presence|cog/tile|" + EXPLORE)}
+# Geradas na conta do responsável pela campanha, que a tvi-api envia no corpo do pedido.
+CAMPAIGN = r"campaign/(series|mosaic|scene|scenes)"
+OWNED = f"{EXPLORE}|{CAMPAIGN}"
+SERVICE = {"POST": re.compile(r"layers/stac/(series|tile)/context|bdc/selection-jobs|cache/presence|cog/tile|" + OWNED)}
 # A entrada da V2 recusa com o mesmo status quem não é administrador; o motivo separa os casos.
 NOT_SERVICE_ACCOUNT = "service_account_required"
 REFRESHED_HEADERS = {"X-Tile-Refreshed": "1"}
@@ -152,7 +155,7 @@ class KeycloakGateway:
         service = SERVICE.get(scope["method"]) if own_account and claims["azp"] in self.config.services else None
         if not admin and not any(rule and rule.fullmatch(path) for rule in (readable, service)):
             headers = PRIVATE_HEADERS
-            if scope["method"] == "POST" and re.fullmatch(EXPLORE, path):
+            if scope["method"] == "POST" and re.fullmatch(OWNED, path):
                 headers = {**headers, "X-Error-Reason": NOT_SERVICE_ACCOUNT}
             raise HTTPException(403, "Operação restrita à administração", headers=headers)
         return Principal(claims["azp"], subject, admin,

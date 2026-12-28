@@ -62,7 +62,7 @@ def _post(credential: Credential, path: str, body: dict, operation: str, field: 
             lease.response(response.status_code, response.headers.get("Retry-After"),
                            content=response.text[:16384] if response.status_code == 429 else None)
     except GoogleAdmissionError as exc:
-        raise _admission_failure(exc) from None
+        raise admission_failure(exc) from None
     except requests.exceptions.ConnectionError:
         raise _refused(project, 503, "service_busy", 0, _BUSY_SECONDS) from None
     except requests.exceptions.RequestException:
@@ -76,7 +76,7 @@ def _post(credential: Credential, path: str, body: dict, operation: str, field: 
         raise _refused(project, 502, "computation_failed", 200) from None
 
 
-def _admission_failure(exc: GoogleAdmissionError) -> OwnerFailure:
+def admission_failure(exc: GoogleAdmissionError) -> OwnerFailure:
     # Com cota própria, a pausa só existe depois de o Google recusar o projeto de quem pede.
     if exc.reason == "project_restricted":
         return OwnerFailure(429, "project_restricted", exc.retry_after)
