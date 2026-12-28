@@ -635,7 +635,7 @@ async def _serve_tile(layer: str,
             # Anos passados são imutáveis (mosaico/best image já consolidado) —
             # cacheia por 1 ano. Ano corrente pode ainda receber novas passagens
             # de satélite, então mantém TTL curto de 30 dias.
-            tile_ttl = PNG_TTL_HISTORICAL if year < datetime.utcnow().year else PNG_TTL
+            tile_ttl = PNG_TTL_HISTORICAL if year < datetime.now().year else PNG_TTL
             outcome = await set_png(file_cache, png_bytes, ttl=tile_ttl, background=False)
             logger.info(f"Tile cache persistence finished: {file_cache} (ttl={tile_ttl}s)")
             if refresh:

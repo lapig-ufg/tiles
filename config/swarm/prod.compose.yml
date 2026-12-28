@@ -130,6 +130,8 @@ services:
   stac-valkey:
     image: valkey/valkey:8.1.11
     command: ["valkey-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "4gb", "--maxmemory-policy", "noeviction"]
+    environment:
+      TZ: America/Sao_Paulo
     networks: [stac-private]
     volumes:
       - stac-data:/data

@@ -18,4 +18,11 @@ eta = datetime.fromisoformat(message.headers['eta'])
 assert before + timedelta(seconds=5) <= eta <= after + timedelta(seconds=5), (
     'O agendamento relativo deve preservar o instante independentemente do fuso do host'
 )
+sao_paulo = ZoneInfo('America/Sao_Paulo')
+cleanup = celery_app.conf.beat_schedule['cleanup-expired-daily']['schedule']
+last_run = datetime(2026, 12, 27, 12, 0, tzinfo=sao_paulo).astimezone(celery_app.timezone)
+next_run = last_run + cleanup.remaining_delta(last_run)[1]
+assert next_run == datetime(2026, 12, 28, 3, 0, tzinfo=sao_paulo), (
+    'A limpeza diária deve ocorrer às 3h de São Paulo'
+)
 print('UTC e agendamento relativo validados com o fuso horário montado pelo host.')

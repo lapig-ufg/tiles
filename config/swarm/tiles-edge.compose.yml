@@ -11,6 +11,7 @@ services:
   edge:
     image: lapig/tiles-edge:${TILES_EDGE_TAG:-prod_latest}
     environment:
+      TZ: America/Sao_Paulo
       # Vazio = apenas repassa às duas APIs.
       EDGE_LAYERS: ${TILES_EDGE_LAYERS-landsat,s2_harmonized}
       EDGE_UPSTREAM: ${TVI_API_UPSTREAM:?informe o endereço interno da API do TVI}
