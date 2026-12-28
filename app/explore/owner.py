@@ -11,9 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import logger
 from app.core.gee_admission import GoogleAdmissionError, google_request
-from app.utils.ee_maps import _VIS_KEYS
 
 _EE_BASE = "https://earthengine.googleapis.com/v1"
+_VIS_KEYS = ("bands", "min", "max", "gamma", "palette", "opacity")
 _TIMEOUT_SECONDS = 90
 _BUSY_SECONDS = 2
 
@@ -42,6 +42,13 @@ def register_map(image, vis: dict, credential: Credential) -> str:
     return f"{_EE_BASE}/{name}/tiles/{{z}}/{{x}}/{{y}}"
 
 
+def register_thumbnail(expression, credential: Credential) -> str:
+    """Registra no projeto de quem pede a miniatura da imagem já preparada e devolve de onde baixá-la."""
+    body = {"expression": ee.serializer.encode(expression, for_cloud_api=True), "fileFormat": "PNG"}
+    name = _post(credential, "thumbnails", body, "map", "name")
+    return f"{_EE_BASE}/{name}:getPixels"
+
+
 def compute(expression, credential: Credential) -> Any:
     body = {"expression": ee.serializer.encode(expression, for_cloud_api=True)}
     return _post(credential, "value:compute", body, "compute", "result")
@@ -62,7 +69,7 @@ def _post(credential: Credential, path: str, body: dict, operation: str, field: 
             lease.response(response.status_code, response.headers.get("Retry-After"),
                            content=response.text[:16384] if response.status_code == 429 else None)
     except GoogleAdmissionError as exc:
-        raise _admission_failure(exc) from None
+        raise admission_failure(exc) from None
     except requests.exceptions.ConnectionError:
         raise _refused(project, 503, "service_busy", 0, _BUSY_SECONDS) from None
     except requests.exceptions.RequestException:
@@ -76,7 +83,7 @@ def _post(credential: Credential, path: str, body: dict, operation: str, field: 
         raise _refused(project, 502, "computation_failed", 200) from None
 
 
-def _admission_failure(exc: GoogleAdmissionError) -> OwnerFailure:
+def admission_failure(exc: GoogleAdmissionError) -> OwnerFailure:
     # Com cota própria, a pausa só existe depois de o Google recusar o projeto de quem pede.
     if exc.reason == "project_restricted":
         return OwnerFailure(429, "project_restricted", exc.retry_after)
@@ -94,7 +101,8 @@ def _classify(response) -> tuple[int, str]:
     except (ValueError, KeyError, TypeError, AttributeError):
         pass
     status = response.status_code
-    if status == 401:
+    # O acesso emitido sem o escopo exigido se resolve com nova autorização, não no projeto.
+    if status == 401 or "ACCESS_TOKEN_SCOPE_INSUFFICIENT" in reasons:
         return 409, "token_rejected"
     if "SERVICE_DISABLED" in reasons:
         return 422, "project_api_disabled"

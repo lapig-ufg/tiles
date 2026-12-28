@@ -37,6 +37,7 @@ from app.cache.cache import (
 )
 from app.cache.errors import TileLockUnavailable
 from app.cache.keys import TileCacheKeys, build_tile_cache_keys
+from app.campaign import maps as campaign_maps
 from app.cache.offline_absence import aget_absence
 from app.cache.sync_cache import InvalidTileError, validate_offline_image
 from app.caller import FairSlots, current_caller, submit
@@ -58,6 +59,7 @@ from app.utils.http import EarthEngineRateLimitedError
 from app.v2.gateway import REFRESHED_HEADERS, refresh_requested
 from app.visualization.validation import validate_landsat_request
 from app.visualization.indices import resolve_visualization
+from app.visualization.s2_image import build_s2_image
 from app.visualization.vis_params_db import get_landsat_vis_params_async
 from app.visualization.vis_params_loader import get_visparams, get_landsat_vis_params, get_landsat_collection
 
@@ -226,13 +228,7 @@ async def _vis_param(visparam: str) -> dict[str, Any]:
 
 @gee_retry()
 def _create_s2_layer_sync(geom: ee.Geometry, dates: Dict[str, str], vis: dict) -> str:
-    s2 = (ee.ImageCollection("COPERNICUS/S2_HARMONIZED")
-          .filterDate(dates["dtStart"], dates["dtEnd"])
-          .filterBounds(geom)
-          .sort("CLOUDY_PIXEL_PERCENTAGE", False)
-          .select(*vis["select"]))
-    best = s2.mosaic()
-    image, vis_ee = resolve_visualization(best, vis["visparam"])
+    image, vis_ee = resolve_visualization(build_s2_image(geom, dates, vis), vis["visparam"])
     map_id = call_gee(ee.data.getMapId, {"image": image, **vis_ee})
     return map_id["tile_fetcher"].url_format
 
@@ -464,7 +460,15 @@ async def _serve_tile(layer: str,
                       visparam: str,
                       builder_sync,
                       composite_mode: str = None,
-                      *, refresh: bool = False):
+                      *, refresh: bool = False,
+                      owner: campaign_maps.OwnerContext | None = None):
+    """Entrega a peça do mosaico, do cache ou gerada agora.
+
+    Com ``owner``, o mapa é registrado e a peça é baixada na conta do responsável pela campanha: o
+    endereço fica em chave própria, o disjuntor da conta de serviço não participa e a recusa do
+    Google sobe como exceção, para a rota de campanha traduzir. A imagem pronta usa as mesmas
+    chaves nos dois casos.
+    """
     mosaic = await mosaic_request(layer, x, y, z, period, year, month, visparam, composite_mode)
     dates, vis, bbox, cache_keys = mosaic.dates, mosaic.vis, mosaic.bbox, mosaic.keys
     path_cache, file_cache = cache_keys.path, cache_keys.png
@@ -513,6 +517,20 @@ async def _serve_tile(layer: str,
             return _absence_response()
 
     observe_cache_hit(layer=layer, type_="png_refresh" if refresh else "png_miss")
+    meta_key = campaign_maps.owner_meta_key(path_cache, owner) if owner else path_cache
+    meta_keys = (meta_key,) if owner else (path_cache, *cache_keys.legacy_paths)
+    if owner:
+        campaign_maps.generated.set(True)
+
+    async def owner_url() -> str:
+        if layer == "landsat":
+            landsat_vis = await get_landsat_vis_params_async(visparam, get_landsat_collection(year))
+            url = await campaign_maps.mosaic_url(owner, layer, bbox, dates, landsat_vis,
+                                                 composite_mode or "BEST_IMAGE")
+        else:
+            url = await campaign_maps.mosaic_url(owner, layer, bbox, dates, vis)
+        await set_meta(meta_key, {"url": url, "date": datetime.now().isoformat()})
+        return url
 
     # 2 ▸ Lock distribuído: evita que dois workers gerem o mesmo tile
     async with tile_lock(file_cache) as should_generate:
@@ -529,7 +547,7 @@ async def _serve_tile(layer: str,
         async def cached_url():
             if refresh:
                 return None
-            for key in (path_cache, *cache_keys.legacy_paths):
+            for key in meta_keys:
                 meta = await get_meta(key)
                 if not isinstance(meta, dict) or not isinstance(meta.get("url"), str) or not meta["url"]:
                     continue
@@ -542,15 +560,18 @@ async def _serve_tile(layer: str,
                     return meta["url"]
             return None
 
-        breaker = get_ee_circuit_breaker()
+        breaker = None if owner else get_ee_circuit_breaker()
         layer_url = await cached_url()
+        registered_now = False
         observe_cache_hit(layer=layer, type_="meta_hit" if layer_url else "meta_miss")
         if not layer_url:
-            async with tile_lock(f"url:{path_cache}") as should_generate_url:
+            async with tile_lock(f"url:{meta_key}") as should_generate_url:
                 layer_url = await cached_url()
+                if not layer_url and not should_generate_url:
+                    return tile_error_response(status_code=503, reason="cache_busy", retry_after=1)
+                if not layer_url and owner:
+                    layer_url, registered_now = await owner_url(), True
                 if not layer_url:
-                    if not should_generate_url:
-                        return tile_error_response(status_code=503, reason="cache_busy", retry_after=1)
                     if await breaker.is_open():
                         return tile_error_response(
                             status_code=503, reason="ee_unavailable",
@@ -592,14 +613,24 @@ async def _serve_tile(layer: str,
                 )
             return await _run_ee_builder(builder_sync, geom, dates, vis)
 
-        try:
-            png_bytes = await fetch_tile_with_rotation(
-                cache_key=path_cache,
-                cached_url=layer_url,
+        async def download(url: str) -> bytes:
+            return await fetch_tile_with_rotation(
+                cache_key=meta_key,
+                cached_url=url,
                 url_factory=_regenerate_url,
                 x=x, y=y, z=z,
                 layer=layer,
+                own_quota=owner is not None,
             )
+
+        try:
+            try:
+                png_bytes = await download(layer_url)
+            except HTTPException as exc:
+                # O Google esquece o mapa antes do prazo guardado: o endereço vencido é trocado uma vez.
+                if owner is None or registered_now or exc.status_code not in (400, 404):
+                    raise
+                png_bytes = await download(await owner_url())
             logger.info(f"Tile downloaded: {file_cache} ({len(png_bytes)} bytes), saving to cache...")
             # Anos passados são imutáveis (mosaico/best image já consolidado) —
             # cacheia por 1 ano. Ano corrente pode ainda receber novas passagens
@@ -611,6 +642,8 @@ async def _serve_tile(layer: str,
                 logger.info(f"Tile refresh: {file_cache} outcome={outcome}")
             return tile_png_response(png_bytes, headers=REFRESHED_HEADERS if refresh and outcome == "persisted" else None)
         except EarthEngineRateLimitedError as exc:
+            if owner:
+                raise
             logger.warning(
                 f"tile_google_rate_limited layer={layer} action=return_503"
             )
@@ -623,6 +656,8 @@ async def _serve_tile(layer: str,
                 retry_after=math.ceil(getattr(exc, "retry_after", 5)),
             )
         except GoogleAdmissionError as exc:
+            if owner:
+                raise
             return tile_error_response.from_exception(exc)
         except HTTPException as exc:
             logger.exception("Erro ao baixar tile")

@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import importlib
 import json
 import threading
@@ -763,3 +764,43 @@ def test_cota_propria_recusa_a_pausa_sem_esperar_por_ela(admission, monkeypatch)
     assert error.value.reason == 'cooldown'
     assert 2 < error.value.retry_after <= 3
     assert not slept
+
+
+def test_cota_propria_tem_rotulo_proprio_na_metrica(admission, coordinator, monkeypatch):
+    from prometheus_client import REGISTRY
+
+    monkeypatch.setattr(admission, 'get_admission_controller', lambda: coordinator)
+    own = {'operation': 'map', 'traffic': 'own', 'status': '2xx'}
+    shared = {'operation': 'map', 'traffic': 'interactive', 'status': '2xx'}
+    before = [REGISTRY.get_sample_value('gee_external_attempts_total', labels) or 0 for labels in (own, shared)]
+    with admission.google_request(project='p', operation='map', own_quota=True) as lease:
+        lease.response(200)
+    after = [REGISTRY.get_sample_value('gee_external_attempts_total', labels) or 0 for labels in (own, shared)]
+    assert after == [before[0] + 1, before[1]]
+
+
+def test_fila_local_da_cota_propria_guarda_vagas_para_outros_projetos(admission, coordinator):
+    saturado = hashlib.sha256(b'saturado').hexdigest()
+    held = 0
+    while coordinator._own_pending.acquire(saturado):
+        held += 1
+    try:
+        assert held < coordinator._own_pending.total
+        coordinator.acquire(project='outro', own_quota=True).release()
+    finally:
+        for _ in range(held):
+            coordinator._own_pending.release(saturado)
+
+
+def test_projeto_que_enche_a_fila_local_e_recusado_sem_ocupar_a_dos_outros(admission, coordinator):
+    saturado = hashlib.sha256(b'saturado').hexdigest()
+    held = 0
+    while coordinator._own_pending.acquire(saturado):
+        held += 1
+    try:
+        with pytest.raises(admission.GoogleAdmissionError) as error:
+            coordinator.acquire(project='saturado', own_quota=True)
+        assert error.value.reason == 'local_queue'
+    finally:
+        for _ in range(held):
+            coordinator._own_pending.release(saturado)

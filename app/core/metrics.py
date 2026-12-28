@@ -31,6 +31,12 @@ cache_hits_total = Counter(
     labelnames=("layer", "type"),
 )
 
+campaign_requests_total = Counter(
+    "campaign_requests_total",
+    "Pedidos das rotas de campanha, gerados na conta do responsável, por rota e resultado",
+    labelnames=("route", "result", "reason"),
+)
+
 gee_external_attempts_total = Counter(
     'gee_external_attempts_total', 'Tentativas externas concluídas por operação e resultado',
     labelnames=('operation', 'traffic', 'status'),

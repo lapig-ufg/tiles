@@ -26,6 +26,7 @@ WORKERS = 20  # Ajustar baseado em CPUs disponíveis
 MAX_WORKERS_EE = 20 # Threads para requisições ao GEE por worker
 MAX_PENDING_EE = 32
 EXPLORE_WORKERS = 16  # Threads por worker para quem explora com a própria credencial
+CAMPAIGN_WORKERS = 32  # Threads por worker para as imagens geradas na conta do responsável pela campanha
 WORKER_CONNECTIONS = 2000
 MAX_REQUESTS = 20000
 MAX_REQUESTS_JITTER = 1000
@@ -67,12 +68,6 @@ CELERY_RESULT_BACKEND = 'redis://valkey:6379/2'
 MONGODB_URL='mongodb://localhost:27017'
 MONGODB_DB='tvi'
 USE_MONGODB_VIS_PARAMS=true  # Set to true after running migration script
-
-# TVI moderno (tvi-api) — tokens GEE efêmeros por campanha
-# (POST /internal/gee/token; vazio desabilita o caminho por credencial)
-TVI_API_URL = ''
-# Client confidencial do Keycloak; o segredo vem de TILES_KEYCLOAK_CLIENT_SECRET ou de seu _FILE
-TILES_KEYCLOAK_CLIENT_ID = 'tiles-sa'
 
 # GEE Service Account Pool
 GEE_SA_DIRECTORY = '/app/.service-accounts/'

@@ -17,6 +17,7 @@ import ee
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
+from app.campaign import maps as campaign_maps
 from app.cache.cache import (
     aget_meta as get_meta,
     aset_meta as set_meta,
@@ -394,6 +395,28 @@ async def catalog(
     sort: Literal["date_asc", "cloud_asc"] = Query("date_asc"),
     maxCloud: int = Query(100, ge=0, le=100),
 ):
+    return await catalog_response(layer, lat, lon, start, end, visparam, bufferMeters, limit, offset, sort, maxCloud)
+
+
+async def _owner_catalog(owner, layer, lat, lon, buffer_meters, start, end, sort, max_cloud, limit, offset) -> dict:
+    build = s2_catalog_expression if layer == "s2_harmonized" else landsat_catalog_expression
+    try:
+        expression = build(_point_to_region(lat, lon, buffer_meters), start, end, sort, max_cloud, limit, offset)
+    except ValueError:
+        raise HTTPException(400, "Intervalo sem coleção disponível") from None
+    if expression is None:
+        return {"total": 0, "items": []}
+    return await campaign_maps.compute(owner, expression)
+
+
+async def catalog_response(layer: str, lat: float, lon: float, start: str, end: str, visparam: Optional[str],
+                           bufferMeters: int, limit: int, offset: int, sort: str, maxCloud: int, *,
+                           owner: campaign_maps.OwnerContext | None = None) -> JSONResponse:
+    """Lista de cenas do ponto, guardada ou consultada agora.
+
+    Com ``owner``, a consulta é calculada na conta do responsável pela campanha e a recusa do Google
+    sobe como exceção. A lista guardada não depende de conta e serve aos dois caminhos.
+    """
     _validate_layer(layer)
     _validate_date_range(start, end)
 
@@ -425,29 +448,32 @@ async def catalog(
 
     observe_cache_hit(layer="imagery", type_="catalog_miss")
 
-    # EE query
-    try:
-        await ensure_gee_initialized()
-        region = _point_to_region(lat, lon, bufferMeters)
-        if layer == "s2_harmonized":
-            raw = await _list_s2_catalog(
-                region, start, end, sort, maxCloud, limit, offset,
-            )
-        else:
-            raw = await _list_landsat_catalog(
-                region, start, end, sort, maxCloud, limit, offset,
-            )
-    except GoogleAdmissionError as exc:
-        raise HTTPException(
-            503, "Earth Engine temporariamente indisponível",
-            headers={
-                "Retry-After": str(math.ceil(exc.retry_after)),
-                "Cache-Control": "no-store, must-revalidate",
-            },
-        ) from exc
-    except Exception:
-        logger.exception("Erro ao consultar catálogo EE")
-        raise HTTPException(502, "Erro ao consultar Earth Engine")
+    if owner:
+        campaign_maps.generated.set(True)
+        raw = await _owner_catalog(owner, layer, lat, lon, bufferMeters, start, end, sort, maxCloud, limit, offset)
+    else:
+        try:
+            await ensure_gee_initialized()
+            region = _point_to_region(lat, lon, bufferMeters)
+            if layer == "s2_harmonized":
+                raw = await _list_s2_catalog(
+                    region, start, end, sort, maxCloud, limit, offset,
+                )
+            else:
+                raw = await _list_landsat_catalog(
+                    region, start, end, sort, maxCloud, limit, offset,
+                )
+        except GoogleAdmissionError as exc:
+            raise HTTPException(
+                503, "Earth Engine temporariamente indisponível",
+                headers={
+                    "Retry-After": str(math.ceil(exc.retry_after)),
+                    "Cache-Control": "no-store, must-revalidate",
+                },
+            ) from exc
+        except Exception:
+            logger.exception("Erro ao consultar catálogo EE")
+            raise HTTPException(502, "Erro ao consultar Earth Engine")
 
     logger.debug(f"Catalog raw EE result: total={raw.get('total')}, items_count={len(raw.get('items', []))}, keys={list(raw.keys())}")
 
@@ -487,8 +513,35 @@ async def image_tile(
         return await tile_response(request, layer=layer, x=x, y=y, z=z, lon=lon, lat=lat,
                                    half_window=half_window, visparam=visparam, image_id=imageId,
                                    encoding=encoding)
+    return await scene_tile_response(layer, x, y, z, imageId, visparam, refresh=refresh_requested(request))
+
+
+def scene_image(layer: str, image_id: str, vis: dict) -> tuple:
+    """Imagem e visualização da cena, iguais às que a conta de serviço registra."""
+    if layer == "s2_harmonized":
+        return s2_scene_image(image_id, vis), vis["visparam"]
+    return landsat_scene_image(image_id, vis), vis
+
+
+async def scene_tile_response(layer: str, x: int, y: int, z: int, imageId: str, visparam: Optional[str], *,
+                              refresh: bool = False, owner: campaign_maps.OwnerContext | None = None):
+    """Entrega a peça da cena, do cache ou gerada agora.
+
+    Com ``owner``, o mapa é registrado e a peça é baixada na conta do responsável pela campanha: o
+    endereço fica em chave própria e a recusa do Google sobe como exceção. A imagem pronta usa a
+    mesma chave nos dois casos.
+    """
     visparam, tile_key = scene_request(layer, imageId, visparam, x, y, z)
-    refresh = refresh_requested(request)
+    meta_key = _tile_meta_key(layer, imageId, visparam)
+    if owner:
+        meta_key = campaign_maps.owner_meta_key(meta_key, owner)
+
+    async def owner_url() -> str:
+        vis = await (_vis_param_for_s2(visparam) if layer == "s2_harmonized"
+                     else _vis_param_for_landsat(visparam, imageId))
+        url = await campaign_maps.register(owner, scene_image, layer, imageId, vis)
+        await set_meta(meta_key, {"url": url, "date": datetime.now().isoformat()})
+        return url
 
     logger.info(f"Image tile request: layer={layer} imageId={imageId} visparam={visparam} x={x} y={y} z={z}")
 
@@ -499,6 +552,8 @@ async def image_tile(
         return tile_png_response(png_bytes, headers={"X-Cache": "HIT", "X-Image-Id": imageId})
 
     observe_cache_hit(layer="imagery", type_="png_refresh" if refresh else "png_miss")
+    if owner:
+        campaign_maps.generated.set(True)
 
     # 2 ▸ Lock distribuído: evita que dois workers gerem o mesmo tile
     async with tile_lock(tile_key) as should_generate:
@@ -509,7 +564,6 @@ async def image_tile(
                 return tile_png_response(png_bytes, headers={"X-Cache": "HIT", "X-Image-Id": imageId})
 
         # 3 ▸ URL EE: meta cache + TTL
-        meta_key = _tile_meta_key(layer, imageId, visparam)
         meta = None if refresh else await get_meta(meta_key)
         expired = (
             meta is None
@@ -518,7 +572,9 @@ async def image_tile(
         )
         observe_cache_hit(layer="imagery", type_="meta_miss" if expired else "meta_hit")
 
-        if expired:
+        if expired and owner:
+            layer_url = await owner_url()
+        elif expired:
             try:
                 await ensure_gee_initialized()
                 if layer == "s2_harmonized":
@@ -544,14 +600,24 @@ async def image_tile(
             vis = await _vis_param_for_landsat(visparam, imageId)
             return await asyncio.wrap_future(submit(ee_executor, _create_landsat_image_layer_sync, imageId, vis))
 
-        try:
-            png_bytes = await fetch_tile_with_rotation(
+        async def download(url: str) -> bytes:
+            return await fetch_tile_with_rotation(
                 cache_key=meta_key,
-                cached_url=layer_url,
+                cached_url=url,
                 url_factory=_regenerate_url,
                 x=x, y=y, z=z,
                 layer="imagery",
+                own_quota=owner is not None,
             )
+
+        try:
+            try:
+                png_bytes = await download(layer_url)
+            except HTTPException as exc:
+                # O Google esquece o mapa antes do prazo guardado: o endereço vencido é trocado uma vez.
+                if owner is None or expired or exc.status_code not in (400, 404):
+                    raise
+                png_bytes = await download(await owner_url())
             # O refazer só se declara feito depois de a gravação ser confirmada.
             outcome = await set_png(tile_key, png_bytes, background=not refresh)
             headers = {"X-Cache": "MISS", "X-Image-Id": imageId}
@@ -561,6 +627,8 @@ async def image_tile(
                     headers.update(REFRESHED_HEADERS)
             return tile_png_response(png_bytes, headers=headers)
         except EarthEngineRateLimitedError as exc:
+            if owner:
+                raise
             logger.warning(
                 f"tile_imagery_429_persistent layer={layer} imageId={imageId} "
                 f"sa_name={exc.sa_name} action=return_503"
@@ -569,6 +637,8 @@ async def image_tile(
             resp.headers["X-Image-Id"] = imageId
             return resp
         except (GoogleAdmissionError, HTTPException) as exc:
+            if owner and isinstance(exc, GoogleAdmissionError):
+                raise
             logger.exception(f"Erro ao baixar tile da imagem {imageId}")
             resp = tile_error_response.from_exception(exc)
             resp.headers["X-Image-Id"] = imageId

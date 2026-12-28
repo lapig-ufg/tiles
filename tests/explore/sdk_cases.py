@@ -237,3 +237,24 @@ def test_cenas_landsat_usam_as_faixas_da_administracao(catalogo_por_carregar, mo
         lat=-16.5, lon=-49.5, start="2005-01-01", end="2005-12-31")
     asyncio.run(explore.scenes(body))
     assert "LANDSAT/LC08" in queried[0] and "LANDSAT/LT05" not in queried[0]
+
+
+def test_miniatura_equivale_a_do_sdk(monkeypatch):
+    from app.modules.inspace import render
+    from app.modules.inspace.window import Window
+
+    window = Window.around(-49.27, -16.68, 4000, 30)
+    image = ee.Image("LANDSAT/LC08/C02/T1_L2/LC08_222071_20200704").select(["SR_B4"]).visualize(min=0, max=1)
+    sent = {}
+
+    def get_thumb_id(parameters, thumbType=None):
+        sent.update(parameters)
+        return {"thumbid": "projects/p/thumbnails/abc", "token": ""}
+
+    monkeypatch.setattr(ee.data, "getThumbId", get_thumb_id)
+    render.thumbnail_url(image, window)
+    assert text(render.thumbnail_expression(image, window)) == text(sent["image"])
+    assert text(sent["image"]) != text(image)
+    # O que sobra do pedido não muda a imagem: só o formato segue para o registro.
+    assert ee._cloud_api_utils.convert_to_image_file_format(sent["format"]) == "PNG"
+    assert not ee._cloud_api_utils.convert_to_visualization_options(dict(sent))

@@ -5,12 +5,11 @@ Combines all cache-related endpoints in a single, organized module
 import asyncio
 from datetime import datetime, timedelta
 from typing import Literal, Optional, Dict, Any, List
-from uuid import UUID
 
 import orjson
 from celery.result import AsyncResult
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.cache.cache_hybrid import tile_cache
 from app.cache.cache_warmer import (
@@ -42,25 +41,32 @@ ws_router = APIRouter(prefix="/api/cache", tags=["Cache WebSocket"])
 # Request/Response Models
 # ============================================================================
 
-class CachePointRequest(BaseModel):
+class InstitutionalCacheRequest(BaseModel):
+    """Pedido que gera imagens na conta da instituição.
+
+    As campanhas do TVI geram na conta de quem responde por elas, pela API do TVI. Aceitar em
+    silêncio um pedido que nomeia uma dessas campanhas gastaria a cota da instituição.
+    """
+
+    @model_validator(mode='before')
+    @classmethod
+    def _refuse_tvi_campaign(cls, data):
+        if isinstance(data, dict) and data.get('tvi_campaign_id') is not None:
+            raise ValueError('Campanhas do TVI são preparadas pela API do TVI')
+        return data
+
+
+class CachePointRequest(InstitutionalCacheRequest):
     """Request to cache a single point"""
     point_id: str = Field(..., description="Point ID to cache")
-    tvi_campaign_id: Optional[str] = Field(
-        None,
-        description="Campanha do TVI moderno - usa a credencial do responsavel GEE via tvi-api",
-    )
 
-class CacheCampaignRequest(BaseModel):
+class CacheCampaignRequest(InstitutionalCacheRequest):
     """Request to cache all points in a campaign with optimizations"""
     provider: None = None
     campaign_id: str = Field(..., description="Campaign ID to cache")
     batch_size: Optional[int] = Field(50, ge=1, le=200, description="Batch size for processing")
     use_grid: Optional[bool] = Field(True, description="Use grid-based optimization")
     priority_recent_years: Optional[bool] = Field(True, description="Prioritize recent years")
-    tvi_campaign_id: Optional[str] = Field(
-        None,
-        description="Campanha do TVI moderno - usa a credencial do responsavel GEE via tvi-api",
-    )
 
 class CacheWarmupRequest(BaseModel):
     """Request for cache warming"""
@@ -472,7 +478,7 @@ async def start_point_cache(request: CachePointRequest) -> CacheStatusResponse:
             )
         
         # Start cache task
-        task = cache_point.delay(request.point_id, tvi_campaign_id=request.tvi_campaign_id)
+        task = cache_point.delay(request.point_id)
         
         logger.info(f"Started cache task {task.id} for point {request.point_id}")
         
@@ -556,7 +562,7 @@ async def start_campaign_cache(request: CacheCampaignRequest) -> CacheStatusResp
         
         # Start optimized cache task (cache_campaign já possui todas as otimizações)
         try:
-            task = cache_campaign.delay(request.campaign_id, optimal_batch_size, tvi_campaign_id=request.tvi_campaign_id)
+            task = cache_campaign.delay(request.campaign_id, optimal_batch_size)
         except Exception:
             await campaigns_collection.update_one(
                 {"_id": request.campaign_id}, {"$set": {"caching_status": campaign.get("caching_status")}})
@@ -1270,14 +1276,10 @@ async def get_cache_recommendations():
 # Cache Warming via Celery Workers
 # ============================================================================
 
-class WarmTilesRequest(BaseModel):
+class WarmTilesRequest(InstitutionalCacheRequest):
     """Request para pré-aquecimento de tiles via Celery workers"""
     provider: Literal['stac'] | None = None
     campaign_id: str | None = Field(default=None, min_length=1, max_length=200)
-    tvi_campaign_id: UUID | None = Field(
-        default=None,
-        description="Campanha do TVI moderno - usa a credencial do responsavel GEE via tvi-api",
-    )
     tiles: List[Dict[str, Any]] = Field(..., description="Lista de tiles [{x, y, z, endpoint, params}]")
     batch_size: int = Field(50, ge=1, le=500, description="Tiles por batch")
 
@@ -1289,10 +1291,6 @@ async def warm_tiles(request: WarmTilesRequest):
     if any('provider' in t or isinstance(t.get('params'), dict) and 'provider' in t['params']
            for t in request.tiles):
         raise HTTPException(422, 'Informe o provedor apenas no pedido')
-    if request.tvi_campaign_id:
-        if request.provider == 'stac':
-            raise HTTPException(422, 'O provedor STAC não usa credencial do Earth Engine')
-        arguments['tvi_campaign_id'] = str(request.tvi_campaign_id)
     if request.provider == 'stac':
         from app.modules.stac.access import configuration, enabled, fetch_campaign, normalize_list
         if not enabled(request.campaign_id):

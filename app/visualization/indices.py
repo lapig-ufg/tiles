@@ -33,3 +33,16 @@ def resolve_visualization(image, vis: dict) -> tuple:
     if vis.get("palette"):
         vis_ee["palette"] = list(vis["palette"])
     return derived, vis_ee
+
+
+def resolve_image_visualization(image, vis: dict) -> tuple:
+    """Como ``resolve_visualization``, para ``Image.visualize``.
+
+    O catálogo guarda cada limite como texto separado por vírgula, que ``getMapId`` aceita;
+    ``Image.visualize`` só recebe números.
+    """
+    image, vis = resolve_visualization(image, vis)
+    for key in ("min", "max", "gamma"):
+        if isinstance(vis.get(key), str):
+            vis[key] = [float(part) for part in vis[key].split(",")]
+    return image, vis

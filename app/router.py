@@ -1,4 +1,4 @@
-from .api import layers, timeseries, timeseries_ndwi, tile_aggregation, cache, cache_presence, vis_params, capabilities, tasks, admin, imagery, gee_admin, explore, tile_grant
+from .api import layers, timeseries, timeseries_ndwi, tile_aggregation, cache, cache_presence, vis_params, capabilities, tasks, admin, imagery, gee_admin, explore, tile_grant, campaign
 
 
 def created_routes(app):
@@ -27,6 +27,7 @@ def created_routes(app):
 
     # Só a conta de serviço - OCULTA DA DOCUMENTAÇÃO
     app.include_router(explore.router, prefix="/api/explore", include_in_schema=False)
+    app.include_router(campaign.router, prefix="/api/campaign", include_in_schema=False)
 
     # Fora do roteador de cache, que exige super administrador - OCULTA DA DOCUMENTAÇÃO
     app.include_router(cache_presence.router, prefix="/api/cache", include_in_schema=False)

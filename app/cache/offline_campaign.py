@@ -19,7 +19,7 @@ STAC_ORDER = [('point_order', 1), ('point_id', 1), ('time_rank', 1), ('tile_rank
 
 
 def failure_state(reason, attempts, retry_after=0, *, validation_code=None):
-    if (reason in {'gee_credential_denied', 'bdc_selection_failed'} or attempts >= MAX_ATTEMPTS
+    if (reason == 'bdc_selection_failed' or attempts >= MAX_ATTEMPTS
             or reason == 'invalid_tile' and validation_code == 'black_image'):
         return {'state': 'blocked', 'delay': 0}
     try:

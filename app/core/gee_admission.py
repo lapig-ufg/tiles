@@ -331,10 +331,11 @@ def _pace_key(keys):
     return keys[-1].removesuffix('pause') + 'pace'
 
 
-def _labels(operation, background):
+def _labels(operation, background, own_quota=False):
+    # `own` separa o que sai pela conta de quem paga do que consome a cota da instituição.
     return {
         'operation': operation if operation in {'download', 'map', 'compute', 'sdk'} else 'other',
-        'traffic': 'background' if background else 'interactive',
+        'traffic': 'own' if own_quota else 'background' if background else 'interactive',
     }
 
 
@@ -436,13 +437,20 @@ class RedisAdmission:
         pending.release(caller)
         return self._paced_pending
 
+    def _waiter(self, project, caller, own_quota):
+        """Quem ocupa a vaga de espera: na cota própria, o projeto, para um só não encher a fila dos demais."""
+        if own_quota and not project:
+            raise ValueError('own_quota exige o projeto')
+        return hashlib.sha256(str(project).encode()).hexdigest() if own_quota else caller
+
     def acquire(self, *, project=None, operation='download', background=False, own_quota=False):
         caller = None if background or own_quota else current_caller()
+        waiter = self._waiter(project, caller, own_quota)
         pending = self._own_pending if own_quota else self._pending
         keys = self._keys(project, own_quota)
         token = uuid.uuid4().hex
-        labels = _labels(operation, background)
-        if not pending.acquire(caller):
+        labels = _labels(operation, background, own_quota)
+        if not pending.acquire(waiter):
             _refuse(labels, 'local_queue')
             raise GoogleAdmissionError(1, 'local_queue')
         started = time.monotonic()
@@ -461,13 +469,13 @@ class RedisAdmission:
                 # A pausa da cota própria responde na hora: esperá-la prenderia o executor de quem explora.
                 until = paced_deadline if self._is_paced(result) else deadline
                 delay = self._delay(result, until, wait_pause=not own_quota)
-                pending = self._wait_apart(result, pending, caller)
+                pending = self._wait_apart(result, pending, waiter)
                 time.sleep(delay)
         except GoogleAdmissionError as exc:
             _refuse(labels, exc.reason)
             raise
         finally:
-            pending.release(caller)
+            pending.release(waiter)
             gee_admission_wait_seconds.labels(**labels).observe(time.monotonic() - started)
 
     def _attempt(self, keys, token, labels, background, caller=None):
@@ -507,29 +515,30 @@ class RedisAdmission:
             raise GoogleAdmissionError(delay, reason)
         return min(delay, .05, remaining) if reason in ('concurrency', 'caller_share') else min(delay, remaining)
 
-    async def acquire_async(self, *, project=None, operation='download', background=False):
-        caller = None if background else current_caller()
-        labels = _labels(operation, background)
-        pending = self._pending
-        if not pending.acquire(caller):
+    async def acquire_async(self, *, project=None, operation='download', background=False, own_quota=False):
+        caller = None if background or own_quota else current_caller()
+        waiter = self._waiter(project, caller, own_quota)
+        labels = _labels(operation, background, own_quota)
+        pending = self._own_pending if own_quota else self._pending
+        if not pending.acquire(waiter):
             _refuse(labels, 'local_queue')
             raise GoogleAdmissionError(1, 'local_queue')
         started = time.monotonic()
         deadline = started + self._wait_seconds(background)
-        keys, token = self._keys(project), uuid.uuid4().hex
+        keys, token = self._keys(project, own_quota), uuid.uuid4().hex
         try:
             while True:
                 result = await _finish_thread(self._attempt, keys, token, labels, background, caller)
                 if isinstance(result, GoogleLease):
                     return result
-                delay = self._delay(result, deadline)
-                pending = self._wait_apart(result, pending, caller)
+                delay = self._delay(result, deadline, wait_pause=not own_quota)
+                pending = self._wait_apart(result, pending, waiter)
                 await asyncio.sleep(delay)
         except GoogleAdmissionError as exc:
             _refuse(labels, exc.reason)
             raise
         finally:
-            pending.release(caller)
+            pending.release(waiter)
             gee_admission_wait_seconds.labels(**labels).observe(time.monotonic() - started)
 
 
@@ -685,9 +694,9 @@ def google_request(*, project=None, operation='download', background=False, own_
 
 
 @asynccontextmanager
-async def async_google_request(*, project=None, operation='download', background=False):
+async def async_google_request(*, project=None, operation='download', background=False, own_quota=False):
     lease = await get_admission_controller().acquire_async(
-        project=project, operation=operation, background=background,
+        project=project, operation=operation, background=background, own_quota=own_quota,
     )
     try:
         yield lease

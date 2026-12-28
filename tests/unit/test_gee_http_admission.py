@@ -161,29 +161,6 @@ async def test_compute_keeps_credentials_and_project_after_429(coordinator, unus
     assert calls == [('/projects/actual-project/value:compute', 'Bearer test-token', 'actual-project')]
 
 
-def test_map_registration_accounts_project_and_shared_pause(coordinator, monkeypatch):
-    import requests
-    from app.core.gee_admission import GoogleAdmissionError
-    from app.utils.ee_maps import create_map_with_credential
-
-    calls = []
-
-    def post(url, **kwargs):
-        calls.append((url, kwargs['headers']))
-        return SimpleNamespace(status_code=429, headers={'Retry-After': '20'}, text='rate limit')
-
-    monkeypatch.setattr(requests, 'post', post)
-    image = SimpleNamespace(visualize=lambda **kwargs: 1)
-    credential = {'project_id': 'campaign-project', 'access_token': 'test-token'}
-    with pytest.raises(Exception):
-        create_map_with_credential(image, {}, credential)
-    with pytest.raises(GoogleAdmissionError):
-        create_map_with_credential(image, {}, credential)
-    assert len(calls) == 1
-    assert calls[0][1]['X-Goog-User-Project'] == 'campaign-project'
-    assert calls[0][1]['Authorization'] == 'Bearer test-token'
-
-
 @pytest.mark.asyncio
 async def test_429_preserves_cached_url_and_does_not_regenerate(coordinator, unused_tcp_port, monkeypatch):
     from app.utils import ee_tile_fetch
@@ -215,9 +192,9 @@ async def test_429_preserves_cached_url_and_does_not_regenerate(coordinator, unu
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('operation', ['download', 'compute', 'map'])
+@pytest.mark.parametrize('operation', ['download', 'compute'])
 async def test_redirect_nao_produz_chamada_fora_do_orcamento(coordinator, unused_tcp_port, monkeypatch, operation):
-    from app.utils import ee_compute, ee_maps
+    from app.utils import ee_compute
     from app.utils.http import http_get_bytes
     calls = []
 
@@ -232,18 +209,11 @@ async def test_redirect_nao_produz_chamada_fora_do_orcamento(coordinator, unused
             with pytest.raises(Exception):
                 if operation == 'download':
                     await http_get_bytes(base + '/tile', max_retries=1)
-                elif operation == 'compute':
+                else:
                     monkeypatch.setattr(ee_compute, '_BASE_URL', base)
                     await ee_compute.compute_value(
                         1, credentials=SimpleNamespace(valid=True, token='test-token', project_id='p'),
                         max_retries=1,
-                    )
-                else:
-                    monkeypatch.setattr(ee_maps, '_EE_BASE', base)
-                    await asyncio.to_thread(
-                        ee_maps.create_map_with_credential,
-                        SimpleNamespace(visualize=lambda **kwargs: 1), {},
-                        {'project_id': 'p', 'access_token': 'test-token'},
                     )
         finally:
             await ee_compute.close_session()
@@ -281,3 +251,22 @@ async def test_download_recusado_pela_restricao_repete_uma_vez_na_inspecao(
                 await request
             assert error.value.reason == 'project_restricted'
     assert len(calls) == expected
+
+
+@pytest.mark.asyncio
+async def test_download_with_own_quota_stays_out_of_the_shared_budget(coordinator, unused_tcp_port):
+    import hashlib
+
+    from app.utils.http import http_get_bytes
+
+    async def handle(request):
+        return web.Response(body=b'PNG')
+
+    project = hashlib.sha256(b'projeto-da-pessoa').hexdigest()
+    async with endpoint(handle, unused_tcp_port) as base:
+        assert await http_get_bytes(base + '/tile', project='projeto-da-pessoa', own_quota=True) == b'PNG'
+        with pytest.raises(ValueError):
+            await http_get_bytes(base + '/tile', own_quota=True)
+    assert coordinator.redis.zcard('gee:{admission}:shared:rate') == 0
+    assert coordinator.redis.zcard(f'gee:{{admission}}:{project}:rate') == 1
+    assert coordinator.redis.zcard(f'gee:{{admission}}:{project}:active') == 0

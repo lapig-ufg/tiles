@@ -34,6 +34,7 @@ async def http_get_bytes(
     timeout: float | None = None,
     project: str | None = None,
     background: bool = False,
+    own_quota: bool = False,
 ) -> bytes:
     if timeout is None:
         timeout = float(settings.get('HTTP_GET_BYTES_TIMEOUT', 20.0))
@@ -49,7 +50,7 @@ async def http_get_bytes(
 
     for attempt in range(max_retries):
         try:
-            async with async_google_request(project=budget, background=background) as lease:
+            async with async_google_request(project=budget, background=background, own_quota=own_quota) as lease:
                 async with aiohttp.ClientSession(timeout=client_timeout, middlewares=(_single_attempt,)) as session:
                     async with session.get(url, allow_redirects=False) as response:
                         await lease.aresponse(response.status, response.headers.get('Retry-After'),

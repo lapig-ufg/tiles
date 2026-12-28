@@ -34,6 +34,12 @@ _NO_STORE = {"Cache-Control": "no-store"}
 class ExploreRoute(APIRoute):
     """Traduz as falhas sem devolver nem registrar o corpo, que carrega o token de quem pede."""
 
+    area = "exploração"
+
+    def refusal(self, exc: Exception) -> owner.OwnerFailure | None:
+        """Recusa conhecida que a exceção representa, para as rotas que levantam outras além das daqui."""
+        return None
+
     def get_route_handler(self):
         handler = super().get_route_handler()
 
@@ -47,20 +53,27 @@ class ExploreRoute(APIRoute):
                            "type": error["type"]} for error in exc.errors()]
                 return JSONResponse({"detail": detail}, 400, headers=_NO_STORE)
             except owner.OwnerFailure as exc:
-                headers = {**_NO_STORE, "X-Error-Reason": exc.reason}
-                if exc.retry_after:
-                    headers["Retry-After"] = str(math.ceil(exc.retry_after))
-                return JSONResponse({"detail": exc.reason}, exc.status, headers=headers)
+                return _refused(exc)
             except HTTPException:
                 raise
             except Exception as exc:
+                known = self.refusal(exc)
+                if known is not None:
+                    return _refused(known)
                 # Sem a mensagem nem o rastro com variáveis locais, que podem conter a credencial.
                 origin = traceback.extract_tb(exc.__traceback__)[-1]
-                logger.error("Falha inesperada na exploração: {} em {}:{}",
-                             type(exc).__name__, origin.filename, origin.lineno)
+                logger.error("Falha inesperada na {}: {} em {}:{}",
+                             self.area, type(exc).__name__, origin.filename, origin.lineno)
                 return JSONResponse({"detail": "internal_error"}, 500, headers=_NO_STORE)
 
         return guarded
+
+
+def _refused(failure: owner.OwnerFailure) -> JSONResponse:
+    headers = {**_NO_STORE, "X-Error-Reason": failure.reason}
+    if failure.retry_after:
+        headers["Retry-After"] = str(math.ceil(failure.retry_after))
+    return JSONResponse({"detail": failure.reason}, failure.status, headers=headers)
 
 
 async def _connected() -> None:

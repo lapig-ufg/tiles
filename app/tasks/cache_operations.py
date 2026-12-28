@@ -26,8 +26,6 @@ from app.utils.http import EarthEngineRateLimitedError
 from app.utils.ee_http_sync import urlopen_without_redirects
 from app.core.config import settings
 from app.core.gee_pool import gee_retry
-from app.core.tvi_token import TviTokenDenied, get_campaign_token
-from app.utils.ee_maps import EarthEngineTokenRejected, create_map_with_credential
 from app.visualization.indices import resolve_visualization
 from app.visualization.landsat_image import build_landsat_image
 from app.visualization.catalog_config import resolve_landsat_config_sync, resolve_s2_config_sync
@@ -51,6 +49,20 @@ PRIORITY_ZOOM_LEVELS = [10, 11, 12]
 STANDARD_ZOOM_LEVELS = [13, 14]
 
 
+def _tvi_campaign_refused(tvi_campaign_id: str) -> Dict[str, Any]:
+    """
+    Resposta das tarefas a uma mensagem que ainda nomeia campanha do TVI.
+
+    A versão anterior publicava `tvi_campaign_id` em toda mensagem, nulo na geração institucional.
+    O parâmetro segue aceito para que as mensagens em fila na troca de versão não falhem na
+    chamada: a falha de uma tarefa do grupo deixaria o pré-aquecimento sem encerrar. Com campanha,
+    nada é gerado, porque a imagem sairia pela cota da instituição.
+    """
+    logger.warning('Tarefa de cache recusada: geração por campanha do TVI não passa por esta fila ({})',
+                   tvi_campaign_id)
+    return {'status': 'error', 'error': 'Geração por campanha do TVI não passa por esta fila'}
+
+
 @celery_app.task(bind=True, max_retries=3, queue='high_priority')
 def cache_campaign(self, campaign_id: str, batch_size: int = 100,
                   priority_mode: bool = False,
@@ -62,10 +74,13 @@ def cache_campaign(self, campaign_id: str, batch_size: int = 100,
         campaign_id: Campaign identifier
         batch_size: Number of points per batch
         priority_mode: Whether to use priority processing
+        tvi_campaign_id: Aceito só para as mensagens publicadas pela versão anterior
         
     Returns:
         Dict with caching results
     """
+    if tvi_campaign_id:
+        return _tvi_campaign_refused(tvi_campaign_id)
     async def _cache_campaign():
         try:
             await connect_to_mongo()
@@ -132,8 +147,7 @@ def cache_campaign(self, campaign_id: str, batch_size: int = 100,
                     subtasks.append(
                         cache_point_batch.s(
                             batch_ids, campaign_id,
-                            priority=priority_mode or (batch_index == 0),
-                            tvi_campaign_id=tvi_campaign_id
+                            priority=priority_mode or (batch_index == 0)
                         )
                     )
                     batch_ids = []
@@ -144,8 +158,7 @@ def cache_campaign(self, campaign_id: str, batch_size: int = 100,
                 subtasks.append(
                     cache_point_batch.s(
                         batch_ids, campaign_id,
-                        priority=priority_mode or (batch_index == 0),
-                        tvi_campaign_id=tvi_campaign_id
+                        priority=priority_mode or (batch_index == 0)
                     )
                 )
 
@@ -179,12 +192,13 @@ def cache_point(self, point_id: str, force: bool = False,
     Args:
         point_id: Point identifier
         force: Force recaching even if already cached
-        tvi_campaign_id: Campanha do TVI moderno — roteia o warming pelo
-            caminho com credencial do responsável GEE (cache_warm_tile)
+        tvi_campaign_id: Aceito só para as mensagens publicadas pela versão anterior
 
     Returns:
         Dict with caching results
     """
+    if tvi_campaign_id:
+        return _tvi_campaign_refused(tvi_campaign_id)
     async def _cache_point():
         try:
             await connect_to_mongo()
@@ -224,36 +238,18 @@ def cache_point(self, point_id: str, force: bool = False,
             
             # Generate cache tasks
             cache_tasks = []
-            if tvi_campaign_id:
-                # Caminho do TVI moderno: cada tile passa pelo cache_warm_tile
-                # (mesma chave da API HTTP) com a credencial da campanha,
-                # cobrindo as duas estações do mosaico anual.
-                for year in years:
-                    for vis_param in vis_params:
-                        for period in ("WET", "DRY"):
-                            for tile in tiles:
-                                cache_tasks.append(
-                                    cache_warm_tile.s(
-                                        x=tile["x"], y=tile["y"], z=tile["z"],
-                                        layer=image_type,
-                                        period=period, year=year, month=1,
-                                        visparam=vis_param,
-                                        tvi_campaign_id=tvi_campaign_id,
-                                    )
-                                )
-            else:
-                for year in years:
-                    for vis_param in vis_params:
-                        params = {
-                            "year": year,
-                            "vis_param": vis_param,
-                            "image_type": image_type
-                        }
+            for year in years:
+                for vis_param in vis_params:
+                    params = {
+                        "year": year,
+                        "vis_param": vis_param,
+                        "image_type": image_type
+                    }
 
-                        # Create tile generation task
-                        cache_tasks.append(
-                            tile_generate_batch.s(tiles, image_type, params)
-                        )
+                    # Create tile generation task
+                    cache_tasks.append(
+                        tile_generate_batch.s(tiles, image_type, params)
+                    )
 
             # Execute tasks
             job = group(cache_tasks).apply_async()
@@ -302,10 +298,13 @@ def cache_point_batch(self, point_ids: List[str], campaign_id: str,
         point_ids: List of point identifiers
         campaign_id: Campaign identifier
         priority: Whether this is a priority batch
+        tvi_campaign_id: Aceito só para as mensagens publicadas pela versão anterior
         
     Returns:
         Dict with batch results
     """
+    if tvi_campaign_id:
+        return _tvi_campaign_refused(tvi_campaign_id)
     results = {
         "successful": 0,
         "failed": 0,
@@ -316,7 +315,6 @@ def cache_point_batch(self, point_ids: List[str], campaign_id: str,
         try:
             result = cache_point.apply_async(
                 args=[point_id],
-                kwargs={"tvi_campaign_id": tvi_campaign_id},
                 queue='high_priority' if priority else 'standard'
             )
             results["successful"] += 1
@@ -480,10 +478,12 @@ def cache_warm_regions(self, regions: List[Dict[str, Any]] = None,
 def cache_warm_tile(self, x: int, y: int, z: int, layer: str,
                     period: str, year: int, month: int,
                     visparam: str, composite_mode: str = "BEST_IMAGE",
-                    tvi_campaign_id: Optional[str] = None,
                     continue_on_error: bool = False,
-                    validate_image: bool = False, force: bool = False) -> Dict[str, Any]:
+                    validate_image: bool = False, force: bool = False,
+                    tvi_campaign_id: Optional[str] = None) -> Dict[str, Any]:
     """Persiste tiles equivalentes aos da API sob as mesmas concessões distribuídas."""
+    if tvi_campaign_id:
+        return _tvi_campaign_refused(tvi_campaign_id)
     import urllib.request
     from urllib.error import HTTPError
 
@@ -505,9 +505,8 @@ def cache_warm_tile(self, x: int, y: int, z: int, layer: str,
             geohash=geohash, x=x, y=y, z=z, composite_mode=composite_mode,
         )
         file_cache = keys.png
-        namespace = f'tvi:{tvi_campaign_id}:' if tvi_campaign_id else ''
-        url_path = namespace + keys.path
-        url_candidates = tuple(namespace + path for path in (keys.path, *keys.legacy_paths))
+        url_path = keys.path
+        url_candidates = (keys.path, *keys.legacy_paths)
         with SyncTileCache() as cache:
             check_image = cache.has_valid_image if validate_image else cache.has_png
             previous = keys.legacy_pngs
@@ -562,14 +561,9 @@ def cache_warm_tile(self, x: int, y: int, z: int, layer: str,
                             geom = ee.Geometry.BBox(bbox['w'], bbox['s'], bbox['e'], bbox['n'])
                             try:
                                 if layer == 'landsat':
-                                    layer_url = _warm_create_landsat_url(
-                                        geom, dates, visparam, composite_mode,
-                                        tvi_campaign_id=tvi_campaign_id,
-                                    )
+                                    layer_url = _warm_create_landsat_url(geom, dates, visparam, composite_mode)
                                 else:
-                                    layer_url = _warm_create_s2_url(
-                                        geom, dates, visparam, tvi_campaign_id=tvi_campaign_id,
-                                    )
+                                    layer_url = _warm_create_s2_url(geom, dates, visparam)
                             except ee.EEException as exc:
                                 source_exception = exc
                                 source_failure = {'reason': type(exc).__name__, 'failure_phase': phase}
@@ -649,9 +643,6 @@ def cache_warm_tile(self, x: int, y: int, z: int, layer: str,
                                                code='persistence_unconfirmed', details=image_diagnostics(png_bytes))
                     result['expires_at'] = expires_at
                 return result
-    except TviTokenDenied as denied:
-        return {'status': 'failed', 'reason': 'gee_credential_denied',
-                'tile': file_cache, 'detail': denied.detail, 'failure_phase': phase}
     except InvalidTileError as exc:
         return {'status': 'failed', 'reason': 'invalid_tile', 'tile': file_cache,
                 'failure_phase': (source_failure or {}).get('failure_phase', phase),
@@ -731,8 +722,7 @@ def cache_warm_from_tiles_json(self, tiles: List[Dict[str, Any]],
     Args:
         tiles: Lista de dicts com {x, y, z, endpoint, params}
         batch_size: Número de tiles por grupo
-        tvi_campaign_id: Campanha do TVI moderno — usa a credencial do
-            responsável GEE (via tvi-api) em vez do pool de SAs
+        tvi_campaign_id: Campanha a que o pré-aquecimento STAC pertence
     """
     if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
         raise ValueError("batch_size deve ser um inteiro positivo")
@@ -877,8 +867,7 @@ def _publish_warm_window(job_id):
                 tasks = [cache_warm_stac.si(state['campaign'], job_id, orjson.loads(tile))
                          for tile in serialized]
             else:
-                tasks = [cache_warm_tile.si(**orjson.loads(tile),
-                                            tvi_campaign_id=state['campaign'], continue_on_error=True)
+                tasks = [cache_warm_tile.si(**orjson.loads(tile), continue_on_error=True)
                          for tile in serialized]
             callback = celery_app.signature(cache_warm_batch_finished.name, args=(job_id, offset))
             lease.ensure_owned()
@@ -953,29 +942,16 @@ def _build_landsat_image(geom, dates, visparam_name, composite_mode):
     return build_landsat_image(geom, dates, vis, collection, composite_mode), vis
 
 
-def _create_campaign_map(image, vis, tvi_campaign_id):
-    try:
-        return create_map_with_credential(image, vis, get_campaign_token(tvi_campaign_id), background=True)
-    except EarthEngineTokenRejected:
-        return create_map_with_credential(
-            image, vis, get_campaign_token(tvi_campaign_id, renew=True), background=True)
-
-
 @gee_retry()
-def _warm_create_landsat_url(geom, dates, visparam_name, composite_mode, tvi_campaign_id=None):
+def _warm_create_landsat_url(geom, dates, visparam_name, composite_mode):
     image, vis = _build_landsat_image(geom, dates, visparam_name, composite_mode)
-
-    if tvi_campaign_id:
-        cred_image, vis_ee = resolve_visualization(ee.Image(image), vis)
-        return _create_campaign_map(cred_image, vis_ee, tvi_campaign_id)
-
     image, vis_ee = resolve_visualization(image, vis)
     map_id = call_gee(ee.data.getMapId, {"image": image, **vis_ee}, operation="map", background=True)
     return map_id["tile_fetcher"].url_format
 
 
 @gee_retry()
-def _warm_create_s2_url(geom, dates, visparam_name, tvi_campaign_id=None):
+def _warm_create_s2_url(geom, dates, visparam_name):
     vis = resolve_s2_config_sync(visparam_name)
 
     s2 = (ee.ImageCollection("COPERNICUS/S2_HARMONIZED")
@@ -985,10 +961,6 @@ def _warm_create_s2_url(geom, dates, visparam_name, tvi_campaign_id=None):
           .select(*vis["select"]))
     best = s2.mosaic()
     image, vis_ee = resolve_visualization(best, vis["visparam"])
-
-    if tvi_campaign_id:
-        return _create_campaign_map(image, vis_ee, tvi_campaign_id)
-
     map_id = call_gee(ee.data.getMapId, {"image": image, **vis_ee}, operation="map", background=True)
     return map_id["tile_fetcher"].url_format
 
