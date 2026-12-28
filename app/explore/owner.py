@@ -101,7 +101,8 @@ def _classify(response) -> tuple[int, str]:
     except (ValueError, KeyError, TypeError, AttributeError):
         pass
     status = response.status_code
-    if status == 401:
+    # O acesso emitido sem o escopo exigido se resolve com nova autorização, não no projeto.
+    if status == 401 or "ACCESS_TOKEN_SCOPE_INSUFFICIENT" in reasons:
         return 409, "token_rejected"
     if "SERVICE_DISABLED" in reasons:
         return 422, "project_api_disabled"

@@ -90,6 +90,8 @@ FAILURES = [
     (400, google_error(400, "User memory limit exceeded.", "INVALID_ARGUMENT"), 502, "computation_failed"),
     (500, "<html>erro</html>", 502, "computation_failed"),
     (302, "", 502, "computation_failed"),
+    (403, google_error(403, "Request had insufficient authentication scopes.", "PERMISSION_DENIED",
+                       "ACCESS_TOKEN_SCOPE_INSUFFICIENT"), 409, "token_rejected"),
     (403, ["inesperado"], 422, "project_permission_denied"),
     (400, {"error": "texto"}, 502, "computation_failed"),
     (200, "não é JSON", 502, "computation_failed"),
