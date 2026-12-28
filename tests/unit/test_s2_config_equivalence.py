@@ -116,3 +116,17 @@ def test_s2_unknown_static_visual_does_not_use_tvi_red(sentinel_catalog, monkeyp
         state.worker._warm_create_s2_url('geometry', DATES, 'unknown')
     assert state.payloads == []
     assert state.queries == []
+
+
+def test_s2_published_expression_is_preserved(sentinel_catalog):
+    from app.visualization.s2_image import build_s2_image
+
+    config = {'select': (['B8', 'B4'], ['NIR', 'RED']), 'visparam': {'bands': ['NIR', 'RED']}}
+    scenes = ['ImageCollection', 'COPERNICUS/S2_HARMONIZED']
+    scenes = ['filterDate', scenes, DATES['dtStart'], DATES['dtEnd']]
+    scenes = ['filterBounds', scenes, 'geometry']
+    scenes = ['sort', scenes, 'CLOUDY_PIXEL_PERCENTAGE', False]
+    scenes = ['select', scenes, ['B8', 'B4'], ['NIR', 'RED']]
+    assert build_s2_image('geometry', DATES, config).tree == ['mosaic', scenes]
+    sentinel_catalog.layers._create_s2_layer_sync('geometry', DATES, config)
+    assert sentinel_catalog.payloads[0]['image'] == ['mosaic', scenes]

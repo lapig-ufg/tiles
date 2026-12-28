@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import ee
 
 from app.api import imagery, layers
-from app.visualization.indices import resolve_visualization
+from app.visualization.indices import resolve_image_visualization
 from app.visualization.landsat_image import empty_image_with_bands, scale_landsat, with_band_check
 from app.visualization.vis_params_db import get_landsat_vis_params_async
 
@@ -63,21 +63,12 @@ async def mosaic(collection: str, vis_name: str, dates: dict, cell: tuple[int, i
         composite = images.mosaic()
     # O mosaico de coleção vazia não tem banda, e a visualização recusaria o mapa.
     image = ee.Image(ee.Algorithms.If(images.size().gt(0), composite, empty_image_with_bands(bands)))
-    return _visualization(image, vis)
+    return resolve_image_visualization(image, vis)
 
 
 async def scene(collection: str, vis_name: str, image_id: str) -> tuple[ee.Image, dict]:
     if collection == "landsat":
         vis = await imagery._vis_param_for_landsat(vis_name, image_id)
-        return _visualization(imagery.landsat_scene_image(image_id, vis), vis)
+        return resolve_image_visualization(imagery.landsat_scene_image(image_id, vis), vis)
     entry = await imagery._vis_param_for_s2(vis_name)
-    return _visualization(imagery.s2_scene_image(image_id, entry), entry["visparam"])
-
-
-def _visualization(image, vis: dict) -> tuple[ee.Image, dict]:
-    image, vis = resolve_visualization(image, vis)
-    # Image.visualize recebe números; o catálogo guarda cada limite como texto separado por vírgula.
-    for key in ("min", "max", "gamma"):
-        if isinstance(vis.get(key), str):
-            vis[key] = [float(part) for part in vis[key].split(",")]
-    return image, vis
+    return resolve_image_visualization(imagery.s2_scene_image(image_id, entry), entry["visparam"])

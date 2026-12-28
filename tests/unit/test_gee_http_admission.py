@@ -281,3 +281,22 @@ async def test_download_recusado_pela_restricao_repete_uma_vez_na_inspecao(
                 await request
             assert error.value.reason == 'project_restricted'
     assert len(calls) == expected
+
+
+@pytest.mark.asyncio
+async def test_download_with_own_quota_stays_out_of_the_shared_budget(coordinator, unused_tcp_port):
+    import hashlib
+
+    from app.utils.http import http_get_bytes
+
+    async def handle(request):
+        return web.Response(body=b'PNG')
+
+    project = hashlib.sha256(b'projeto-da-pessoa').hexdigest()
+    async with endpoint(handle, unused_tcp_port) as base:
+        assert await http_get_bytes(base + '/tile', project='projeto-da-pessoa', own_quota=True) == b'PNG'
+        with pytest.raises(ValueError):
+            await http_get_bytes(base + '/tile', own_quota=True)
+    assert coordinator.redis.zcard('gee:{admission}:shared:rate') == 0
+    assert coordinator.redis.zcard(f'gee:{{admission}}:{project}:rate') == 1
+    assert coordinator.redis.zcard(f'gee:{{admission}}:{project}:active') == 0

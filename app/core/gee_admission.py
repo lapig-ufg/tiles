@@ -507,22 +507,22 @@ class RedisAdmission:
             raise GoogleAdmissionError(delay, reason)
         return min(delay, .05, remaining) if reason in ('concurrency', 'caller_share') else min(delay, remaining)
 
-    async def acquire_async(self, *, project=None, operation='download', background=False):
-        caller = None if background else current_caller()
+    async def acquire_async(self, *, project=None, operation='download', background=False, own_quota=False):
+        caller = None if background or own_quota else current_caller()
         labels = _labels(operation, background)
-        pending = self._pending
+        pending = self._own_pending if own_quota else self._pending
         if not pending.acquire(caller):
             _refuse(labels, 'local_queue')
             raise GoogleAdmissionError(1, 'local_queue')
         started = time.monotonic()
         deadline = started + self._wait_seconds(background)
-        keys, token = self._keys(project), uuid.uuid4().hex
+        keys, token = self._keys(project, own_quota), uuid.uuid4().hex
         try:
             while True:
                 result = await _finish_thread(self._attempt, keys, token, labels, background, caller)
                 if isinstance(result, GoogleLease):
                     return result
-                delay = self._delay(result, deadline)
+                delay = self._delay(result, deadline, wait_pause=not own_quota)
                 pending = self._wait_apart(result, pending, caller)
                 await asyncio.sleep(delay)
         except GoogleAdmissionError as exc:
@@ -685,9 +685,9 @@ def google_request(*, project=None, operation='download', background=False, own_
 
 
 @asynccontextmanager
-async def async_google_request(*, project=None, operation='download', background=False):
+async def async_google_request(*, project=None, operation='download', background=False, own_quota=False):
     lease = await get_admission_controller().acquire_async(
-        project=project, operation=operation, background=background,
+        project=project, operation=operation, background=background, own_quota=own_quota,
     )
     try:
         yield lease

@@ -8,22 +8,24 @@ from __future__ import annotations
 import asyncio
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
 
+from app.api import layers
 from app.api.explore import ExploreRoute, _connected, series_expressions
 from app.cache.errors import TileLockUnavailable
-from app.campaign import runner
+from app.campaign import maps, runner
+from app.core.errors import tile_error_response
 from app.core.gee_admission import GoogleAdmissionError
 from app.core.metrics import campaign_requests_total
 from app.explore import owner
 from app.modules import timeseries_expressions
 from app.modules.timeseries_data import parse_smoothing_method, series_response
-from app.v2.gateway import require_service
+from app.v2.gateway import refresh_requested, require_service
 
-_BUSY_SECONDS = 2
+_S2_PERIODS = ("WET", "DRY", "MONTH")
 
 
 class CampaignRoute(ExploreRoute):
@@ -33,7 +35,7 @@ class CampaignRoute(ExploreRoute):
         if isinstance(exc, GoogleAdmissionError):
             return owner.admission_failure(exc)
         if isinstance(exc, TileLockUnavailable):
-            return owner.OwnerFailure(503, "service_busy", _BUSY_SECONDS)
+            return owner.OwnerFailure(503, "cache_busy", 1)
         return None
 
     def get_route_handler(self):
@@ -94,3 +96,45 @@ async def series(body: SeriesRequest):
             raise result
     return JSONResponse(series_response(body.sensor, body.index, *results,
                                         parse_smoothing_method(body.method)))
+
+
+class MosaicRequest(Owned):
+    """Peça do mosaico, com os nomes e os padrões da consulta das rotas de mosaico."""
+    layer: Literal["landsat", "s2_harmonized"]
+    x: int
+    y: int
+    z: int
+    period: str | None = Field(None, max_length=10)
+    year: int = layers.DEFAULT_YEAR
+    month: int = layers.DEFAULT_MONTH
+    visparam: str | None = Field(None, max_length=100)
+    compositeMode: Literal["MOSAIC", "BEST_IMAGE", "MEDIAN"] | None = None
+
+    @model_validator(mode="after")
+    def defaults(self):
+        landsat = self.layer == "landsat"
+        self.period = self.period or ("MONTH" if landsat else "WET")
+        self.visparam = self.visparam or ("landsat-tvi-false" if landsat else "tvi-red")
+        if not landsat and self.period not in _S2_PERIODS:
+            raise ValueError("period")
+        return self
+
+
+@router.post("/mosaic")
+async def mosaic(body: MosaicRequest, request: Request):
+    context = maps.OwnerContext(body.credential, body.campaign)
+    composite = None
+    if body.layer == "landsat":
+        composite, refusal = layers.landsat_composite(body.year, body.visparam, body.compositeMode)
+        if refusal is not None:
+            return tile_error_response(status_code=refusal.status_code, reason=refusal.reason)
+    maps.generated.set(False)
+    try:
+        # Com responsável, o mapa não sai pelo construtor da conta de serviço.
+        response = await layers._serve_tile(
+            body.layer, body.x, body.y, body.z, body.period, body.year, body.month, body.visparam,
+            None, composite, refresh=refresh_requested(request), owner=context)
+    except HTTPException as exc:
+        return tile_error_response.from_exception(exc)
+    request.state.campaign_result = "generated" if maps.generated.get() else "cached"
+    return response
