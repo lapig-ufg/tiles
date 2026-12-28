@@ -42,6 +42,13 @@ def register_map(image, vis: dict, credential: Credential) -> str:
     return f"{_EE_BASE}/{name}/tiles/{{z}}/{{x}}/{{y}}"
 
 
+def register_thumbnail(expression, credential: Credential) -> str:
+    """Registra no projeto de quem pede a miniatura da imagem já preparada e devolve de onde baixá-la."""
+    body = {"expression": ee.serializer.encode(expression, for_cloud_api=True), "fileFormat": "PNG"}
+    name = _post(credential, "thumbnails", body, "map", "name")
+    return f"{_EE_BASE}/{name}:getPixels"
+
+
 def compute(expression, credential: Credential) -> Any:
     body = {"expression": ee.serializer.encode(expression, for_cloud_api=True)}
     return _post(credential, "value:compute", body, "compute", "result")

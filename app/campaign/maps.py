@@ -60,5 +60,14 @@ async def mosaic_url(owner: OwnerContext, layer: str, bbox: dict, dates: dict, v
     return await register(owner, mosaic_image, layer, bbox, dates, vis, composite_mode)
 
 
+def _register_thumbnail(owner: OwnerContext, build, *args) -> str:
+    return google.register_thumbnail(build(*args), owner.credential)
+
+
+async def thumbnail_url(owner: OwnerContext, build, *args) -> str:
+    """Registra na conta do responsável a miniatura da imagem preparada que ``build`` devolve."""
+    return await runner.run(_register_thumbnail, owner, build, *args)
+
+
 async def compute(owner: OwnerContext, expression):
     return await runner.run(google.compute, expression, owner.credential)

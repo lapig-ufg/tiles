@@ -23,6 +23,8 @@ from app.core.gee_admission import GoogleAdmissionError
 from app.core.metrics import campaign_requests_total
 from app.explore import owner
 from app.modules import timeseries_expressions
+from app.modules.bdc.encoding import Encoding
+from app.modules.inspace import service as inspace
 from app.utils.http import EarthEngineRateLimitedError
 from app.modules.timeseries_data import parse_smoothing_method, series_response
 from app.v2.gateway import refresh_requested, require_service
@@ -68,12 +70,27 @@ class CampaignRoute(ExploreRoute):
 router = APIRouter(route_class=CampaignRoute, dependencies=[Depends(require_service), Depends(_connected)])
 
 
+def _counted(request: Request, response):
+    """Anota, para a contagem, se a resposta veio do que estava guardado ou foi gerada agora."""
+    request.state.campaign_result = "generated" if maps.generated.get() else "cached"
+    return response
+
+
 class Owned(BaseModel):
     """Pedido que diz por qual campanha e com a credencial de quem o Earth Engine é chamado."""
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True, allow_inf_nan=False)
 
     credential: owner.Credential
     campaign: UUID
+
+
+class ByPoint(Owned):
+    """Pedido que pode ser atendido pela miniatura em torno do ponto, com os nomes da consulta atual."""
+    provider: Literal["inspace"] | None = None
+    lon: float | None = Field(None, ge=-180, le=180)
+    lat: float | None = Field(None, gt=-90, lt=90)
+    half_window: int | None = Field(None, ge=250, le=40_000)
+    encoding: Encoding = "png"
 
 
 class SeriesRequest(Owned):
@@ -102,7 +119,7 @@ async def series(body: SeriesRequest):
                                         parse_smoothing_method(body.method)))
 
 
-class MosaicRequest(Owned):
+class MosaicRequest(ByPoint):
     """Peça do mosaico, com os nomes e os padrões da consulta das rotas de mosaico."""
     layer: Literal["landsat", "s2_harmonized"]
     x: int
@@ -127,12 +144,18 @@ class MosaicRequest(Owned):
 @router.post("/mosaic")
 async def mosaic(body: MosaicRequest, request: Request):
     context = maps.OwnerContext(body.credential, body.campaign)
+    maps.generated.set(False)
+    if body.provider == "inspace":
+        return _counted(request, await inspace.tile_response(
+            request, layer=body.layer, x=body.x, y=body.y, z=body.z, lon=body.lon, lat=body.lat,
+            half_window=body.half_window, period=body.period, year=body.year, month=body.month,
+            visparam=body.visparam, composite=body.compositeMode if body.layer == "landsat" else None,
+            encoding=body.encoding, owner=context))
     composite = None
     if body.layer == "landsat":
         composite, refusal = layers.landsat_composite(body.year, body.visparam, body.compositeMode)
         if refusal is not None:
             return tile_error_response(status_code=refusal.status_code, reason=refusal.reason)
-    maps.generated.set(False)
     try:
         # Com responsável, o mapa não sai pelo construtor da conta de serviço.
         response = await layers._serve_tile(
@@ -140,11 +163,10 @@ async def mosaic(body: MosaicRequest, request: Request):
             None, composite, refresh=refresh_requested(request), owner=context)
     except HTTPException as exc:
         return tile_error_response.from_exception(exc)
-    request.state.campaign_result = "generated" if maps.generated.get() else "cached"
-    return response
+    return _counted(request, response)
 
 
-class SceneRequest(Owned):
+class SceneRequest(ByPoint):
     """Peça de uma cena, com os nomes da consulta da rota de cenas."""
     layer: Literal["landsat", "s2_harmonized"]
     x: int
@@ -156,15 +178,21 @@ class SceneRequest(Owned):
 
 @router.post("/scene")
 async def scene(body: SceneRequest, request: Request):
+    context = maps.OwnerContext(body.credential, body.campaign)
     maps.generated.set(False)
     try:
-        response = await imagery.scene_tile_response(
-            body.layer, body.x, body.y, body.z, body.imageId, body.visparam,
-            refresh=refresh_requested(request), owner=maps.OwnerContext(body.credential, body.campaign))
+        if body.provider == "inspace":
+            response = await inspace.tile_response(
+                request, layer=body.layer, x=body.x, y=body.y, z=body.z, lon=body.lon, lat=body.lat,
+                half_window=body.half_window, visparam=body.visparam, image_id=body.imageId,
+                encoding=body.encoding, owner=context)
+        else:
+            response = await imagery.scene_tile_response(
+                body.layer, body.x, body.y, body.z, body.imageId, body.visparam,
+                refresh=refresh_requested(request), owner=context)
     except HTTPException as exc:
         return tile_error_response.from_exception(exc)
-    request.state.campaign_result = "generated" if maps.generated.get() else "cached"
-    return response
+    return _counted(request, response)
 
 
 class ScenesRequest(Owned):
@@ -189,5 +217,4 @@ async def scenes(body: ScenesRequest, request: Request):
         body.layer, body.lat, body.lon, body.start, body.end, body.visparam, body.bufferMeters,
         body.limit, body.offset, body.sort, body.maxCloud,
         owner=maps.OwnerContext(body.credential, body.campaign))
-    request.state.campaign_result = "generated" if maps.generated.get() else "cached"
-    return response
+    return _counted(request, response)

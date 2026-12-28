@@ -23,6 +23,7 @@ from app.cache.cache import (
     atile_lock as tile_lock,
 )
 from app.cache.errors import TileLockUnavailable
+from app.campaign import maps as campaign_maps
 from app.core.circuit_breaker import get_ee_circuit_breaker
 from app.core.config import logger
 from app.core.errors import REASON_UNAVAILABLE, tile_error_response
@@ -86,12 +87,21 @@ def _cache_key(layer, window, lon, lat, half_window, subject, vis) -> str:
     return f'inspace/v{VERSION}/{layer}/{hashlib.sha256(content.encode()).hexdigest()}.png'
 
 
+def _thumbnail_image(layer, window, lon, lat, half_window, vis, dates, composite, image_id):
+    region = ee.Geometry.Rectangle(window.bounds, 'EPSG:3857', False)
+    return render.render(layer, region, ee.Geometry.Point([lon, lat]), half_window, vis,
+                         dates=dates, composite=composite, image_id=image_id)
+
+
 @gee_retry()
 def _thumbnail_url(layer, window, lon, lat, half_window, vis, dates, composite, image_id) -> str:
-    region = ee.Geometry.Rectangle(window.bounds, 'EPSG:3857', False)
-    image = render.render(layer, region, ee.Geometry.Point([lon, lat]), half_window, vis,
-                          dates=dates, composite=composite, image_id=image_id)
+    image = _thumbnail_image(layer, window, lon, lat, half_window, vis, dates, composite, image_id)
     return call_gee(render.thumbnail_url, image, window)
+
+
+def _thumbnail_expression(layer, window, lon, lat, half_window, vis, dates, composite, image_id):
+    image = _thumbnail_image(layer, window, lon, lat, half_window, vis, dates, composite, image_id)
+    return render.thumbnail_expression(image, window)
 
 
 def _piece(data: bytes, window: Window, x: int, y: int, z: int, encoding: Encoding, index: bool) -> bytes:
@@ -163,11 +173,14 @@ async def _within_deadline(work):
     raise TimeoutError
 
 
-async def _thumbnail(key, ttl, window, build, *, refresh=False) -> tuple[bytes | None, bool]:
+async def _thumbnail(key, ttl, window, build, *, refresh=False, own_quota=False) -> tuple[bytes | None, bool]:
     """Miniatura do cache ou recém-gerada, e se o refazer pedido foi cumprido.
 
     A miniatura é ``None`` quando o período não tem imagem. No refazer, a guardada e os marcadores
     não são lidos, e nada dela é apagado antes de haver o que ponha no lugar.
+
+    Com ``own_quota``, a geração é cobrada do projeto de quem responde pela campanha: o disjuntor da
+    conta de serviço não participa e a recusa do Google sobe como exceção.
     """
     absence, failure = f'{key}:absent', f'{key}:failed'
 
@@ -183,7 +196,8 @@ async def _thumbnail(key, ttl, window, build, *, refresh=False) -> tuple[bytes |
         return None, bool(await get_meta(absence))
 
     async def refuse(status, reason):
-        await _record_failure(breaker)
+        if breaker:
+            await _record_failure(breaker)
         await set_meta(failure, {'status': status, 'reason': reason}, ttl=FAILURE_TTL)
         return _Refused(tile_error_response(status_code=status, reason=reason))
 
@@ -196,18 +210,24 @@ async def _thumbnail(key, ttl, window, build, *, refresh=False) -> tuple[bytes |
             return data, False
         if not should_generate:
             raise _Refused(tile_error_response(status_code=503, reason='cache_busy', retry_after=1))
-        breaker = get_ee_circuit_breaker()
-        if await breaker.is_open():
+        breaker = None if own_quota else get_ee_circuit_breaker()
+        if breaker and await breaker.is_open():
             raise _Refused(tile_error_response(
                 status_code=503, reason='ee_unavailable', retry_after=await breaker.seconds_until_retry()))
+        if own_quota:
+            campaign_maps.generated.set(True)
+
         async def generate():
-            return await http_get_bytes(await build(), max_retries=1, timeout=DOWNLOAD_TIMEOUT_SECONDS)
+            return await http_get_bytes(await build(), max_retries=1, timeout=DOWNLOAD_TIMEOUT_SECONDS,
+                                        **({'own_quota': True} if own_quota else {}))
 
         try:
             data = await _within_deadline(generate())
         except (GoogleAdmissionError, TileLockUnavailable):
             raise
         except EarthEngineRateLimitedError as exc:
+            if own_quota:
+                raise
             await _record_failure(breaker)
             raise _Refused(tile_error_response(
                 status_code=503, reason='ee_unavailable', retry_after=max(1, round(getattr(exc, 'retry_after', 5)))))
@@ -221,7 +241,8 @@ async def _thumbnail(key, ttl, window, build, *, refresh=False) -> tuple[bytes |
         except ee.EEException as exc:
             logger.error('Miniatura recusada pelo Earth Engine: {}', exc)
             raise await refuse(502, REASON_UNAVAILABLE) from exc
-        await breaker.record_success()
+        if breaker:
+            await breaker.record_success()
         if await run_in_threadpool(_is_empty, data, window):
             if refresh:
                 # A imagem guardada tem precedência sobre o marcador: registrar a ausência ao lado
@@ -279,7 +300,13 @@ async def point_request(*, layer, x, y, z, lon, lat, half_window, visparam,
 
 async def tile_response(request, *, layer, x, y, z, lon, lat, half_window, visparam,
                         composite=None, period=None, year=None, month=None, image_id=None,
-                        encoding: Encoding = 'png') -> Response:
+                        encoding: Encoding = 'png',
+                        owner: campaign_maps.OwnerContext | None = None) -> Response:
+    """Peça recortada da miniatura em torno do ponto.
+
+    Com ``owner``, a miniatura é registrada e baixada na conta do responsável pela campanha; a
+    guardada é a mesma nos dois casos.
+    """
     from app.api import layers
     identity = principal(request)
     if identity is None:
@@ -292,13 +319,17 @@ async def tile_response(request, *, layer, x, y, z, lon, lat, half_window, vispa
         if point.key is None:
             return _response(_transparent(), 'outside_window')
 
-        async def build():
-            await ensure_gee_initialized()
-            return await layers._run_ee_builder(
-                _thumbnail_url, layer, point.window, lon, lat, half_window, point.vis,
-                point.subject.get('dates'), point.subject.get('composite'), image_id)
+        recipe = (layer, point.window, lon, lat, half_window, point.vis,
+                  point.subject.get('dates'), point.subject.get('composite'), image_id)
 
-        data, refreshed = await _thumbnail(point.key, point.ttl, point.window, build, refresh=refresh)
+        async def build():
+            if owner:
+                return await campaign_maps.thumbnail_url(owner, _thumbnail_expression, *recipe)
+            await ensure_gee_initialized()
+            return await layers._run_ee_builder(_thumbnail_url, *recipe)
+
+        data, refreshed = await _thumbnail(point.key, point.ttl, point.window, build, refresh=refresh,
+                                           own_quota=owner is not None)
         if data is None:
             response = _response(_transparent(), 'no_data')
         else:
@@ -310,6 +341,8 @@ async def tile_response(request, *, layer, x, y, z, lon, lat, half_window, vispa
     except _Refused as refusal:
         return refusal.response
     except (GoogleAdmissionError, TileLockUnavailable, HTTPException) as exc:
+        if owner and not isinstance(exc, HTTPException):
+            raise
         if image_id is not None and isinstance(exc, HTTPException) and exc.status_code < 500:
             # A rota de cena responde em JSON aos pedidos inválidos, com ou sem ``provider``.
             raise

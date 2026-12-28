@@ -173,7 +173,23 @@ def render(layer, region, point, half_window, vis, *, dates=None, composite='MED
     return _contrast(shown, clean, colors, region, half_window, NATIVE_SCALE[layer])
 
 
-def thumbnail_url(image, window) -> str:
+def _thumbnail_parameters(window) -> dict:
     region = ee.Geometry.Rectangle(window.bounds, 'EPSG:3857', False)
-    return image.getThumbURL({'region': region, 'dimensions': [window.size, window.size],
-                              'crs': 'EPSG:3857', 'format': 'png'})
+    return {'region': region, 'dimensions': [window.size, window.size], 'crs': 'EPSG:3857', 'format': 'png'}
+
+
+def thumbnail_url(image, window) -> str:
+    return image.getThumbURL(_thumbnail_parameters(window))
+
+
+def thumbnail_expression(image, window):
+    """Imagem que ``getThumbURL`` registraria, para o registro feito com outra credencial.
+
+    ``getThumbURL`` prepara a imagem e registra a miniatura de uma vez, na conta do processo. A
+    preparação só existe em duas funções internas do earthengine-api, ``_apply_spatial_transformations``
+    e ``_apply_visualization``, conferidas na versão 0.1.406 (``ee/image.py``, ``getThumbId``). Podem
+    sair daqui quando o SDK oferecer a preparação separada do registro.
+    """
+    prepared, parameters = image._apply_spatial_transformations(_thumbnail_parameters(window))
+    prepared, _ = prepared._apply_visualization(parameters)
+    return prepared
