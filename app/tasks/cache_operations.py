@@ -49,9 +49,24 @@ PRIORITY_ZOOM_LEVELS = [10, 11, 12]
 STANDARD_ZOOM_LEVELS = [13, 14]
 
 
+def _tvi_campaign_refused(tvi_campaign_id: str) -> Dict[str, Any]:
+    """
+    Resposta das tarefas a uma mensagem que ainda nomeia campanha do TVI.
+
+    A versão anterior publicava `tvi_campaign_id` em toda mensagem, nulo na geração institucional.
+    O parâmetro segue aceito para que as mensagens em fila na troca de versão não falhem na
+    chamada: a falha de uma tarefa do grupo deixaria o pré-aquecimento sem encerrar. Com campanha,
+    nada é gerado, porque a imagem sairia pela cota da instituição.
+    """
+    logger.warning('Tarefa de cache recusada: geração por campanha do TVI não passa por esta fila ({})',
+                   tvi_campaign_id)
+    return {'status': 'error', 'error': 'Geração por campanha do TVI não passa por esta fila'}
+
+
 @celery_app.task(bind=True, max_retries=3, queue='high_priority')
 def cache_campaign(self, campaign_id: str, batch_size: int = 100,
-                  priority_mode: bool = False) -> Dict[str, Any]:
+                  priority_mode: bool = False,
+                  tvi_campaign_id: Optional[str] = None) -> Dict[str, Any]:
     """
     Cache all points in a campaign
     
@@ -59,10 +74,13 @@ def cache_campaign(self, campaign_id: str, batch_size: int = 100,
         campaign_id: Campaign identifier
         batch_size: Number of points per batch
         priority_mode: Whether to use priority processing
+        tvi_campaign_id: Aceito só para as mensagens publicadas pela versão anterior
         
     Returns:
         Dict with caching results
     """
+    if tvi_campaign_id:
+        return _tvi_campaign_refused(tvi_campaign_id)
     async def _cache_campaign():
         try:
             await connect_to_mongo()
@@ -166,17 +184,21 @@ def cache_campaign(self, campaign_id: str, batch_size: int = 100,
 
 
 @celery_app.task(bind=True, max_retries=3, queue='standard')
-def cache_point(self, point_id: str, force: bool = False) -> Dict[str, Any]:
+def cache_point(self, point_id: str, force: bool = False,
+                tvi_campaign_id: Optional[str] = None) -> Dict[str, Any]:
     """
     Cache all tiles for a single point
 
     Args:
         point_id: Point identifier
         force: Force recaching even if already cached
+        tvi_campaign_id: Aceito só para as mensagens publicadas pela versão anterior
 
     Returns:
         Dict with caching results
     """
+    if tvi_campaign_id:
+        return _tvi_campaign_refused(tvi_campaign_id)
     async def _cache_point():
         try:
             await connect_to_mongo()
@@ -267,7 +289,8 @@ def cache_point(self, point_id: str, force: bool = False) -> Dict[str, Any]:
 
 @celery_app.task(bind=True, max_retries=2, queue='standard')
 def cache_point_batch(self, point_ids: List[str], campaign_id: str,
-                     priority: bool = False) -> Dict[str, Any]:
+                     priority: bool = False,
+                     tvi_campaign_id: Optional[str] = None) -> Dict[str, Any]:
     """
     Cache multiple points in batch
     
@@ -275,10 +298,13 @@ def cache_point_batch(self, point_ids: List[str], campaign_id: str,
         point_ids: List of point identifiers
         campaign_id: Campaign identifier
         priority: Whether this is a priority batch
+        tvi_campaign_id: Aceito só para as mensagens publicadas pela versão anterior
         
     Returns:
         Dict with batch results
     """
+    if tvi_campaign_id:
+        return _tvi_campaign_refused(tvi_campaign_id)
     results = {
         "successful": 0,
         "failed": 0,
@@ -453,8 +479,11 @@ def cache_warm_tile(self, x: int, y: int, z: int, layer: str,
                     period: str, year: int, month: int,
                     visparam: str, composite_mode: str = "BEST_IMAGE",
                     continue_on_error: bool = False,
-                    validate_image: bool = False, force: bool = False) -> Dict[str, Any]:
+                    validate_image: bool = False, force: bool = False,
+                    tvi_campaign_id: Optional[str] = None) -> Dict[str, Any]:
     """Persiste tiles equivalentes aos da API sob as mesmas concessões distribuídas."""
+    if tvi_campaign_id:
+        return _tvi_campaign_refused(tvi_campaign_id)
     import urllib.request
     from urllib.error import HTTPError
 
