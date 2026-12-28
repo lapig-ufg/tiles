@@ -38,7 +38,6 @@ from app.cache.cache import (
 from app.cache.errors import TileLockUnavailable
 from app.cache.keys import TileCacheKeys, build_tile_cache_keys
 from app.campaign import maps as campaign_maps
-from app.explore.owner import OwnerFailure, admission_failure
 from app.cache.offline_absence import aget_absence
 from app.cache.sync_cache import InvalidTileError, validate_offline_image
 from app.caller import FairSlots, current_caller, submit
@@ -467,7 +466,8 @@ async def _serve_tile(layer: str,
 
     Com ``owner``, o mapa é registrado e a peça é baixada na conta do responsável pela campanha: o
     endereço fica em chave própria, o disjuntor da conta de serviço não participa e a recusa do
-    Google sobe como ``OwnerFailure``. A imagem pronta usa as mesmas chaves nos dois casos.
+    Google sobe como exceção, para a rota de campanha traduzir. A imagem pronta usa as mesmas
+    chaves nos dois casos.
     """
     mosaic = await mosaic_request(layer, x, y, z, period, year, month, visparam, composite_mode)
     dates, vis, bbox, cache_keys = mosaic.dates, mosaic.vis, mosaic.bbox, mosaic.keys
@@ -642,9 +642,8 @@ async def _serve_tile(layer: str,
                 logger.info(f"Tile refresh: {file_cache} outcome={outcome}")
             return tile_png_response(png_bytes, headers=REFRESHED_HEADERS if refresh and outcome == "persisted" else None)
         except EarthEngineRateLimitedError as exc:
-            retry_after = math.ceil(getattr(exc, "retry_after", 5))
             if owner:
-                raise OwnerFailure(429, "quota_exceeded", retry_after) from None
+                raise
             logger.warning(
                 f"tile_google_rate_limited layer={layer} action=return_503"
             )
@@ -654,11 +653,11 @@ async def _serve_tile(layer: str,
                 logger.exception("Falha ao registrar evento no CB")
             return tile_error_response(
                 status_code=503, reason="ee_unavailable",
-                retry_after=retry_after,
+                retry_after=math.ceil(getattr(exc, "retry_after", 5)),
             )
         except GoogleAdmissionError as exc:
             if owner:
-                raise admission_failure(exc) from None
+                raise
             return tile_error_response.from_exception(exc)
         except HTTPException as exc:
             logger.exception("Erro ao baixar tile")

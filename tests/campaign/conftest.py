@@ -1,4 +1,6 @@
 """Chamador, Google e conta de serviço simulados para as rotas de campanha."""
+import hashlib
+
 import ee
 import pytest
 from fastapi import FastAPI
@@ -7,7 +9,10 @@ from fastapi.testclient import TestClient
 from app.explore import owner
 from app.utils import ee_compute
 from app.v2.gateway import Principal
-from tests.explore.fakes import PROJECT, TOKEN, Response, coordinator, credential
+from tests.explore.fakes import PROJECT, TOKEN, Response, Visualized, coordinator, credential
+from tests.unit.test_cache_presence import settle, world
+
+__all__ = ["world"]
 
 CAMPAIGN = "2f0c0a3e-6f0b-4b7e-9d53-0d2a7b1c9e11"
 CALLERS = {"service": Principal("tvi-api", "s", False, True), "user": Principal("tvi-app", "u", False),
@@ -86,3 +91,81 @@ def google(monkeypatch, orcamento):
     monkeypatch.setattr(owner.requests, "post", answer)
     monkeypatch.setattr(ee.serializer, "encode", lambda value, **options: {"expressao": str(value)})
     return type("Google", (), {"calls": calls, "answers": answers, "results": results, "orcamento": orcamento})
+
+
+@pytest.fixture
+def site(world, google, monkeypatch):
+    """Rotas de campanha e rotas da conta de serviço sobre o mesmo cache."""
+    from app.api import campaign, imagery, layers
+    from app.campaign import maps
+
+    world.fetches, world.fetch_failures = [], []
+    fetch = layers.fetch_tile_with_rotation
+    grouped = {}
+
+    # A lista de cenas é guardada em grupo com teto de entradas, que o Redis simulado não traz.
+    async def zadd(index, members):
+        grouped.setdefault(index, {}).update(members)
+
+    async def zcard(index):
+        return len(grouped.get(index, {}))
+
+    world.store.zadd, world.store.zcard = zadd, zcard
+
+    async def recorded(**options):
+        world.fetches.append(options)
+        if world.fetch_failures:
+            raise world.fetch_failures.pop(0)
+        return await fetch(**options)
+
+    monkeypatch.setattr(layers, "fetch_tile_with_rotation", recorded)
+    monkeypatch.setattr(imagery, "fetch_tile_with_rotation", recorded)
+    monkeypatch.setattr(maps, "mosaic_image", lambda *args: (Visualized(), {}))
+    monkeypatch.setattr(imagery, "scene_image", lambda *args: (Visualized(), {}), raising=False)
+    app = FastAPI()
+    app.include_router(layers.router, prefix="/api/layers")
+    app.include_router(imagery.router, prefix="/api/imagery")
+    app.include_router(campaign.router, prefix="/api/campaign")
+
+    @app.middleware("http")
+    async def gateway(request, call_next):
+        caller = request.headers.get("x-test-caller")
+        if caller:
+            request.scope.setdefault("state", {})["principal"] = Principal(
+                "tvi-api", caller, caller == "admin", caller == "service")
+        return await call_next(request)
+
+    with TestClient(app) as client:
+        client.world, client.google = world, google
+        yield client
+
+
+def owned(site, route, body, *, token=TOKEN, project=PROJECT, campaign=CAMPAIGN, headers=SERVICE):
+    payload = {"credential": credential(token, project), "campaign": campaign, **body}
+    response = site.post(f"/api/campaign/{route}", json=payload, headers=headers)
+    site.portal.call(settle, site.world)
+    return response
+
+
+def platform(site, path, query, headers=SERVICE):
+    response = site.get(f"/api/{path}", params=query, headers=headers)
+    site.portal.call(settle, site.world)
+    return response
+
+
+def digest(project):
+    return hashlib.sha256(project.encode()).hexdigest()[:12]
+
+
+def forget_images(site):
+    """Apaga as imagens guardadas e mantém os endereços de mapa."""
+    world = site.world
+    world.storage.objects.clear()
+    world.cache.local_cache.clear()
+    for values in (world.store.values, world.store.hashes):
+        for key in [key for key in values if not key.startswith("meta:")]:
+            del values[key]
+
+
+def metas(site):
+    return {key for key in site.world.store.values if key.startswith("meta:")}

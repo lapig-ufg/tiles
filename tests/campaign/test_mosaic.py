@@ -1,25 +1,19 @@
-import hashlib
 from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
-from fastapi import FastAPI, HTTPException
-from fastapi.testclient import TestClient
+from fastapi import HTTPException
 
-from app.api import campaign, layers
-from app.campaign import maps
+from app.api import layers
 from app.cache import cache as facade
 from app.cache.request_key import cached_image
 from app.core.gee_admission import GoogleAdmissionError
 from app.core.metrics import campaign_requests_total
 from app.explore import owner
 from app.utils.http import EarthEngineRateLimitedError
-from app.v2.gateway import Principal
-from tests.campaign.conftest import CAMPAIGN, SERVICE
-from tests.explore.fakes import PROJECT, TOKEN, Response, Visualized, captured_log, credential, google_error
-from tests.unit.test_cache_presence import DRY, png, settle, world
-
-__all__ = ["world"]
+from tests.campaign.conftest import CAMPAIGN, SERVICE, digest, forget_images, metas, owned, platform
+from tests.explore.fakes import PROJECT, TOKEN, Response, captured_log, google_error
+from tests.unit.test_cache_presence import DRY, png
 
 X, Y, Z = 2974, 4480, 13
 LANDSAT = {"layer": "landsat", "x": X, "y": Y, "z": Z, **DRY}
@@ -30,10 +24,6 @@ MAPS = f"https://earthengine.googleapis.com/v1/projects/{PROJECT}/maps"
 RESTRICTED = google_error(429, "The project is in restricted mode", "RESOURCE_EXHAUSTED")
 
 
-def digest(project):
-    return hashlib.sha256(project.encode()).hexdigest()[:12]
-
-
 def query(body):
     return {key: value for key, value in body.items() if key not in ("layer", "x", "y", "z")}
 
@@ -42,48 +32,12 @@ def path(body):
     return f"layers/{body['layer']}/{body['x']}/{body['y']}/{body['z']}"
 
 
-@pytest.fixture
-def site(world, google, monkeypatch):
-    """Rotas de campanha e rotas da conta de serviço sobre o mesmo cache."""
-    world.fetches, world.fetch_failures = [], []
-    fetch = layers.fetch_tile_with_rotation
-
-    async def recorded(**options):
-        world.fetches.append(options)
-        if world.fetch_failures:
-            raise world.fetch_failures.pop(0)
-        return await fetch(**options)
-
-    monkeypatch.setattr(layers, "fetch_tile_with_rotation", recorded)
-    monkeypatch.setattr(maps, "mosaic_image", lambda *args: (Visualized(), {}))
-    app = FastAPI()
-    app.include_router(layers.router, prefix="/api/layers")
-    app.include_router(campaign.router, prefix="/api/campaign")
-
-    @app.middleware("http")
-    async def gateway(request, call_next):
-        caller = request.headers.get("x-test-caller")
-        if caller:
-            request.scope.setdefault("state", {})["principal"] = Principal(
-                "tvi-api", caller, caller == "admin", caller == "service")
-        return await call_next(request)
-
-    with TestClient(app) as client:
-        client.world, client.google = world, google
-        yield client
-
-
-def mosaic(site, body, *, token=TOKEN, project=PROJECT, campaign_id=CAMPAIGN, headers=SERVICE):
-    payload = {"credential": credential(token, project), "campaign": campaign_id, **body}
-    response = site.post("/api/campaign/mosaic", json=payload, headers=headers)
-    site.portal.call(settle, site.world)
-    return response
+def mosaic(site, body, *, campaign_id=CAMPAIGN, **options):
+    return owned(site, "mosaic", body, campaign=campaign_id, **options)
 
 
 def institutional(site, body, headers=SERVICE):
-    response = site.get(f"/api/{path(body)}", params=query(body), headers=headers)
-    site.portal.call(settle, site.world)
-    return response
+    return platform(site, path(body), query(body), headers)
 
 
 def keys(site, body):
@@ -93,20 +47,6 @@ def keys(site, body):
 def stored(site, body):
     site.world.cache.local_cache.clear()
     return site.portal.call(site.world.cache.get_png, keys(site, body)[0])
-
-
-def forget_images(site):
-    """Apaga as imagens guardadas e mantém os endereços de mapa."""
-    world = site.world
-    world.storage.objects.clear()
-    world.cache.local_cache.clear()
-    for values in (world.store.values, world.store.hashes):
-        for key in [key for key in values if not key.startswith("meta:")]:
-            del values[key]
-
-
-def metas(site):
-    return {key for key in site.world.store.values if key.startswith("meta:")}
 
 
 @pytest.mark.parametrize("body", MOSAICS, ids=["landsat", "sentinel"])

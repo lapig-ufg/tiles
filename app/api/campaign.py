@@ -6,6 +6,7 @@ credencial em cada pedido. A imagem gerada vai para o cache comum; a credencial 
 from __future__ import annotations
 
 import asyncio
+import math
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -13,7 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
 
-from app.api import layers
+from app.api import imagery, layers
 from app.api.explore import ExploreRoute, _connected, series_expressions
 from app.cache.errors import TileLockUnavailable
 from app.campaign import maps, runner
@@ -22,6 +23,7 @@ from app.core.gee_admission import GoogleAdmissionError
 from app.core.metrics import campaign_requests_total
 from app.explore import owner
 from app.modules import timeseries_expressions
+from app.utils.http import EarthEngineRateLimitedError
 from app.modules.timeseries_data import parse_smoothing_method, series_response
 from app.v2.gateway import refresh_requested, require_service
 
@@ -34,6 +36,8 @@ class CampaignRoute(ExploreRoute):
     def refusal(self, exc: Exception) -> owner.OwnerFailure | None:
         if isinstance(exc, GoogleAdmissionError):
             return owner.admission_failure(exc)
+        if isinstance(exc, EarthEngineRateLimitedError):
+            return owner.OwnerFailure(429, "quota_exceeded", math.ceil(exc.retry_after))
         if isinstance(exc, TileLockUnavailable):
             return owner.OwnerFailure(503, "cache_busy", 1)
         return None
@@ -136,5 +140,54 @@ async def mosaic(body: MosaicRequest, request: Request):
             None, composite, refresh=refresh_requested(request), owner=context)
     except HTTPException as exc:
         return tile_error_response.from_exception(exc)
+    request.state.campaign_result = "generated" if maps.generated.get() else "cached"
+    return response
+
+
+class SceneRequest(Owned):
+    """Peça de uma cena, com os nomes da consulta da rota de cenas."""
+    layer: Literal["landsat", "s2_harmonized"]
+    x: int
+    y: int
+    z: int
+    imageId: str = Field(max_length=200)
+    visparam: str | None = Field(None, max_length=100)
+
+
+@router.post("/scene")
+async def scene(body: SceneRequest, request: Request):
+    maps.generated.set(False)
+    try:
+        response = await imagery.scene_tile_response(
+            body.layer, body.x, body.y, body.z, body.imageId, body.visparam,
+            refresh=refresh_requested(request), owner=maps.OwnerContext(body.credential, body.campaign))
+    except HTTPException as exc:
+        return tile_error_response.from_exception(exc)
+    request.state.campaign_result = "generated" if maps.generated.get() else "cached"
+    return response
+
+
+class ScenesRequest(Owned):
+    """Lista de cenas de um ponto, com os nomes e os limites da consulta da rota de catálogo."""
+    layer: Literal["landsat", "s2_harmonized"]
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    start: str = Field(max_length=10)
+    end: str = Field(max_length=10)
+    visparam: str | None = Field(None, max_length=100)
+    bufferMeters: int = Field(1000, ge=100, le=50000)
+    limit: int = Field(50, ge=1, le=200)
+    offset: int = Field(0, ge=0)
+    sort: Literal["date_asc", "cloud_asc"] = "date_asc"
+    maxCloud: int = Field(100, ge=0, le=100)
+
+
+@router.post("/scenes")
+async def scenes(body: ScenesRequest, request: Request):
+    maps.generated.set(False)
+    response = await imagery.catalog_response(
+        body.layer, body.lat, body.lon, body.start, body.end, body.visparam, body.bufferMeters,
+        body.limit, body.offset, body.sort, body.maxCloud,
+        owner=maps.OwnerContext(body.credential, body.campaign))
     request.state.campaign_result = "generated" if maps.generated.get() else "cached"
     return response

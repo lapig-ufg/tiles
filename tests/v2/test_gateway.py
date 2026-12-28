@@ -238,7 +238,7 @@ def test_exploracao_e_liberada_somente_a_conta_de_servico(build, keys, path):
     assert client.post(f"/api/{path}", json={}).status_code == 404
 
 
-@pytest.mark.parametrize("path", ["campaign/series"])
+@pytest.mark.parametrize("path", ["campaign/series", "campaign/mosaic", "campaign/scene", "campaign/scenes"])
 def test_rotas_de_campanha_sao_liberadas_somente_a_conta_de_servico(build, keys, path):
     client = build()
 

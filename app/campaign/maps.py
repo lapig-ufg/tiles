@@ -45,11 +45,20 @@ def mosaic_image(layer: str, bbox: dict, dates: dict, vis: dict, composite_mode:
     return build_s2_image(geom, dates, vis), vis["visparam"]
 
 
-def _register_mosaic(owner: OwnerContext, layer, bbox, dates, vis, composite_mode) -> str:
-    image, vis = mosaic_image(layer, bbox, dates, vis, composite_mode)
+def _register(owner: OwnerContext, build, *args) -> str:
+    image, vis = build(*args)
     return google.register_map(*resolve_image_visualization(image, vis), owner.credential)
+
+
+async def register(owner: OwnerContext, build, *args) -> str:
+    """Registra na conta do responsável o mapa da imagem e da visualização que ``build`` devolve."""
+    return await runner.run(_register, owner, build, *args)
 
 
 async def mosaic_url(owner: OwnerContext, layer: str, bbox: dict, dates: dict, vis: dict,
                      composite_mode: str | None = None) -> str:
-    return await runner.run(_register_mosaic, owner, layer, bbox, dates, vis, composite_mode)
+    return await register(owner, mosaic_image, layer, bbox, dates, vis, composite_mode)
+
+
+async def compute(owner: OwnerContext, expression):
+    return await runner.run(google.compute, expression, owner.credential)
