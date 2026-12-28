@@ -22,8 +22,19 @@ generated: ContextVar[bool] = ContextVar("campaign_generated", default=False)
 
 @dataclass(frozen=True)
 class OwnerContext:
-    credential: google.Credential
+    """Campanha do pedido e a credencial de quem responde por ela.
+
+    Sem credencial, a campanha está sem responsável válido: o pedido só é atendido pela imagem já
+    guardada, e nada é registrado nem baixado do Earth Engine.
+    """
+    credential: google.Credential | None
     campaign: UUID
+
+
+def require_credential(owner: OwnerContext) -> google.Credential:
+    if owner.credential is None:
+        raise google.OwnerFailure(409, "credential_required")
+    return owner.credential
 
 
 def owner_meta_key(path: str, owner: OwnerContext) -> str:
@@ -32,6 +43,9 @@ def owner_meta_key(path: str, owner: OwnerContext) -> str:
     A imagem pronta é comum a todos; o endereço é cobrado do projeto que o registrou e, por isso,
     não se mistura com o da conta de serviço nem com o de outro responsável.
     """
+    if owner.credential is None:
+        # Nenhum endereço é guardado sob esta chave: o mapa de um responsável anterior não é reusado.
+        return f"owner:{owner.campaign}:-:{path}"
     project = hashlib.sha256(owner.credential.projectId.encode()).hexdigest()[:12]
     return f"owner:{owner.campaign}:{project}:{path}"
 
@@ -46,12 +60,14 @@ def mosaic_image(layer: str, bbox: dict, dates: dict, vis: dict, composite_mode:
 
 
 def _register(owner: OwnerContext, build, *args) -> str:
+    credential = require_credential(owner)
     image, vis = build(*args)
-    return google.register_map(*resolve_image_visualization(image, vis), owner.credential)
+    return google.register_map(*resolve_image_visualization(image, vis), credential)
 
 
 async def register(owner: OwnerContext, build, *args) -> str:
     """Registra na conta do responsável o mapa da imagem e da visualização que ``build`` devolve."""
+    require_credential(owner)
     return await runner.run(_register, owner, build, *args)
 
 
@@ -61,13 +77,15 @@ async def mosaic_url(owner: OwnerContext, layer: str, bbox: dict, dates: dict, v
 
 
 def _register_thumbnail(owner: OwnerContext, build, *args) -> str:
-    return google.register_thumbnail(build(*args), owner.credential)
+    credential = require_credential(owner)
+    return google.register_thumbnail(build(*args), credential)
 
 
 async def thumbnail_url(owner: OwnerContext, build, *args) -> str:
     """Registra na conta do responsável a miniatura da imagem preparada que ``build`` devolve."""
+    require_credential(owner)
     return await runner.run(_register_thumbnail, owner, build, *args)
 
 
 async def compute(owner: OwnerContext, expression):
-    return await runner.run(google.compute, expression, owner.credential)
+    return await runner.run(google.compute, expression, require_credential(owner))

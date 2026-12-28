@@ -147,6 +147,13 @@ def owned(site, route, body, *, token=TOKEN, project=PROJECT, campaign=CAMPAIGN,
     return response
 
 
+def stored_only(site, route, body, *, campaign=CAMPAIGN, headers=SERVICE):
+    """Pedido da API quando não há responsável válido: só a imagem já guardada pode responder."""
+    response = site.post(f"/api/campaign/{route}", json={"campaign": campaign, **body}, headers=headers)
+    site.portal.call(settle, site.world)
+    return response
+
+
 def platform(site, path, query, headers=SERVICE):
     response = site.get(f"/api/{path}", params=query, headers=headers)
     site.portal.call(settle, site.world)

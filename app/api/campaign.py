@@ -86,6 +86,8 @@ class Owned(BaseModel):
 
 class ByPoint(Owned):
     """Pedido que pode ser atendido pela miniatura em torno do ponto, com os nomes da consulta atual."""
+    # A API omite a credencial quando a campanha está sem responsável válido.
+    credential: owner.Credential | None = None
     provider: Literal["inspace"] | None = None
     lon: float | None = Field(None, ge=-180, le=180)
     lat: float | None = Field(None, gt=-90, lt=90)
