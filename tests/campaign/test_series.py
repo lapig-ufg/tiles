@@ -20,7 +20,7 @@ def expressions(monkeypatch):
 
 
 def answers(google):
-    google.answers.extend([Response(200, {"result": ROWS["indice"]}), Response(200, {"result": ROWS["chuva"]})])
+    google.results.update(ROWS)
 
 
 def test_serie_sai_pela_credencial_recebida(google, expressions, sem_plataforma):

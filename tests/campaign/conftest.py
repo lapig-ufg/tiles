@@ -73,12 +73,16 @@ def orcamento(monkeypatch):
 @pytest.fixture
 def google(monkeypatch, orcamento):
     """Respostas do Earth Engine aos pedidos feitos com a credencial recebida."""
-    calls, answers = [], []
+    calls, answers, results = [], [], {}
 
     def answer(url, **options):
         calls.append((url, options))
+        # Cálculos paralelos chegam em qualquer ordem: a resposta de cada um é escolhida pela expressão.
+        expression = options["json"]["expression"]["expressao"]
+        if expression in results:
+            return Response(200, {"result": results[expression]})
         return answers.pop(0) if answers else Response(200, {"name": f"projects/{PROJECT}/maps/abc", "result": None})
 
     monkeypatch.setattr(owner.requests, "post", answer)
     monkeypatch.setattr(ee.serializer, "encode", lambda value, **options: {"expressao": str(value)})
-    return type("Google", (), {"calls": calls, "answers": answers, "orcamento": orcamento})
+    return type("Google", (), {"calls": calls, "answers": answers, "results": results, "orcamento": orcamento})
